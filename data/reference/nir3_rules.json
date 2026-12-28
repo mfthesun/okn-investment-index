@@ -1,0 +1,74 @@
+{
+  "version": "1.0",
+  "as_of": "2026-12-28",
+  "macro": {
+    "cbr_key_rate_pct": 14.0,
+    "inflation_yoy_pct": 7.29,
+    "market_credit_spread_pct": 4.0,
+    "market_credit_rate_pct": 18.0,
+    "discount_rate_pct": 16.0,
+    "source": "Банк России (cbr-rates MCP на 27.12.2026); рыночная премия и ставка дисконтирования — явные допущения модели"
+  },
+  "domrf_lending_2026": {
+    "legal_basis": "Решение Минкультуры России от 24.08.2026 № 24-67441-01986-Р (ред. 16.11.2026); Правила отнесения по ПП РФ от 21.02.2026 № 175 (действует с 07.03.2026)",
+    "min_criteria_without_unsatisfactory_status": 2,
+    "requires_interagency_list_if_under_3": true,
+    "unsatisfactory_threshold_regular": 3,
+    "unsatisfactory_threshold_critical_7_9": 1,
+    "rate_hotel_2star_plus_pct": 6.0,
+    "rate_other_pct": 9.0,
+    "limits_mln_rub_by_area": [
+      {"max_area_sqm": 1000, "limit_mln_rub": 1000},
+      {"max_area_sqm": 5000, "limit_mln_rub": 1500},
+      {"max_area_sqm": null, "limit_mln_rub": 2000}
+    ],
+    "design_months": 18,
+    "work_months_by_area": [
+      {"max_area_sqm": 500, "months": 30},
+      {"max_area_sqm": 1500, "months": 36},
+      {"max_area_sqm": 5000, "months": 48},
+      {"max_area_sqm": null, "months": 60}
+    ],
+    "operating_grace_days": 1827,
+    "operating_grace_years": 5,
+    "acceptance_act_deadline": "2030-12-31",
+    "reimbursement_formula_note": "При ключевой ставке ниже 15% государство компенсирует банку по обычному сегменту 0,7 * КС (сейчас 9,8%), по гостиничному 0,7 * КС + 3,0 п.п. (сейчас 12,8%). При КС 6% и ниже субсидия ставится на паузу."
+  },
+  "land_rules": {
+    "contest_privatization_rent_rub_per_year": 1.0,
+    "contest_privatization_basis": "п. 6 ст. 39.7 ЗК РФ (на срок исполнения условий конкурса по ст. 29 178-ФЗ)",
+    "regular_land_rent_share_of_cadastral": 0.015,
+    "regular_land_rent_note": "Оценочная ставка 1,5% от кадастровой стоимости участка (п. 7 ст. 39.7 ЗК РФ; точная ставка зависит от субъекта и ВРИ)"
+  },
+  "wear_scale_extended": {
+    "description": "Физический износ и объём требуемых работ по числу подтверждённых критериев подп. 1–6 п. 5 ст. 50.1 73-ФЗ. Право на льготный кредит здесь НЕ учитывается, чтобы не считать одни и те же критерии дважды.",
+    "scores_1_1_physical": {
+      "0": 1.0,
+      "1": 0.85,
+      "2": 0.70,
+      "3": 0.55,
+      "4": 0.40,
+      "5": 0.25,
+      "6": 0.12,
+      "critical_7_9": 0.0
+    },
+    "wear_multiplier": {
+      "0": 0.65,
+      "1": 0.75,
+      "2": 0.88,
+      "3": 1.00,
+      "4": 1.15,
+      "5": 1.30,
+      "6": 1.45,
+      "critical_7_9": 1.70
+    }
+  },
+  "finance_defaults": {
+    "useful_area_ratio": 0.75,
+    "opex_share_of_revenue": 0.25,
+    "lot_acquisition_thousand_rub_per_sqm": 50.0,
+    "base_unit_cost_thousand_rub_per_sqm": 110.0,
+    "horizon_years": 15,
+    "note": "Базовая ставка 110 тыс. руб./м² согласована с медианой полных затрат 223,4 тыс. руб./м² из procurement_contracts.json при типовом коэффициенте около 2,0."
+  }
+}

@@ -5,4 +5,4 @@ Our team take security bugs seriously. We appreciate your efforts to responsibly
 findings, and will make every effort to acknowledge your contributions.
 
 To report a security issue, please use the GitHub Security Advisory 
-["Report a Vulnerability"](https://github.com/mfthesun/nir2-okn-investment-index/security/advisories/new) tab.
+["Report a Vulnerability"](https://github.com/mfthesun/okn-investment-index/security/advisories/new) tab.

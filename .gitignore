@@ -10,6 +10,11 @@ results/*.json
 
 __pycache__/
 *.py[cod]
+.ruff_cache/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
 .venv/
 venv/
 .ipynb_checkpoints/

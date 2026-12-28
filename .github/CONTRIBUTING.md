@@ -1,18 +1,18 @@
-# Contributing to nir2-okn-investment-index
+# Contributing to okn-investment-index
 
-We welcome you to [check the existing issues](https://github.com/mfthesun/nir2-okn-investment-index/issues) for bugs or enhancements to work on.
-If you have an idea for an extension to nir2-okn-investment-index, please [file a new issue](https://github.com/mfthesun/nir2-okn-investment-index/issues/new) so we can discuss it.
+We welcome you to [check the existing issues](https://github.com/mfthesun/okn-investment-index/issues) for bugs or enhancements to work on.
+If you have an idea for an extension to okn-investment-index, please [file a new issue](https://github.com/mfthesun/okn-investment-index/issues/new) so we can discuss it.
 
 Make sure to familiarize yourself with the project layout before making any major contributions.
 
 ## How to contribute
 
-1. Fork the [project repository](https://github.com/mfthesun/nir2-okn-investment-index/): click on the 'Fork' button near the top of the page. This creates a copy of the code under your account on the git server.
+1. Fork the [project repository](https://github.com/mfthesun/okn-investment-index/): click on the 'Fork' button near the top of the page. This creates a copy of the code under your account on the git server.
 
 2. Clone this copy to your local disk:
 
    ```bash
-   git clone https://github.com/mfthesun/nir2-okn-investment-index.git
+   git clone https://github.com/mfthesun/okn-investment-index.git
    ```
 
 3. Create a branch to hold your changes:
@@ -42,7 +42,7 @@ Make sure to familiarize yourself with the project layout before making any majo
    git push -u origin my-contribution
    ```
 
-Finally, go to the web page of your fork of the nir2-okn-investment-index repo, and click
+Finally, go to the web page of your fork of the okn-investment-index repo, and click
 'Pull Request' (PR) to send your changes to the maintainers for review.
 
 When creating your PR, please make sure to enable the "Allow edits from maintainers" option (known as maintainer_can_modify).
@@ -57,7 +57,7 @@ Before you submit a pull request for your contribution, please work
 through this checklist to make sure that you have done everything
 necessary so we can efficiently review and accept your changes.
 
-If your contribution changes nir2-okn-investment-index in any way:
+If your contribution changes okn-investment-index in any way:
 
 - Update the [documentation](../docs) so all of your changes are reflected there.
 

@@ -7,9 +7,9 @@ assignees: ''
 
 ---
 
-Hi! Thank you for taking the time to report a bug with nir2-okn-investment-index.
+Hi! Thank you for taking the time to report a bug with okn-investment-index.
 
-Additionally, please note that this platform is meant for bugs in nir2-okn-investment-index only.
+Additionally, please note that this platform is meant for bugs in okn-investment-index only.
 Issues regarding dependencies and libraries should be reported in their respective repositories.
 
 <!--- Provide a general summary of the issue in the Title above -->

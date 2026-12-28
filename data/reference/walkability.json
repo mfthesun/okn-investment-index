@@ -1,0 +1,123 @@
+{
+  "source": "OpenStreetMap (Overpass API), расчёт кратчайшего пути Дейкстрой",
+  "calculated_at_utc": "2026-12-28T04:35:53.893772+00:00",
+  "coordinates_sha256": "f5adc1afbf0bbb7ca67f6c9b2367ade403419fef757928102ced83dc6757fdd9",
+  "parameters": {
+    "search_radius_m": 3500,
+    "walk_speed_m_per_min": 75.0,
+    "walk_speed_kmh": 4.5,
+    "max_snap_dist_m": 250.0
+  },
+  "objects": {
+    "490": {
+      "egrokn": "791410028760005",
+      "lat": 59.924668544,
+      "lon": 30.308716104,
+      "graph_nodes": 3974,
+      "graph_ways": 1237,
+      "origin_snap_m": 31.3,
+      "nearest_rapid_transit": {
+        "name": "Садовая",
+        "type": "subway_entrance",
+        "route_m": 620.8,
+        "straight_m": 510.5,
+        "minutes": 8.3,
+        "detour_ratio": 1.22,
+        "snap_to_graph_m": 0.0,
+        "lat": 59.926851,
+        "lon": 30.316776
+      },
+      "nearest_surface_stop": {
+        "name": "Красноградский переулок",
+        "type": "bus_stop",
+        "route_m": 104.6,
+        "straight_m": 47.1,
+        "minutes": 1.4,
+        "detour_ratio": 2.22,
+        "snap_to_graph_m": 73.3,
+        "lat": 59.925002,
+        "lon": 30.308195
+      }
+    },
+    "1574": {
+      "egrokn": "781410071140005",
+      "lat": 59.924124059,
+      "lon": 30.243002817,
+      "graph_nodes": 4243,
+      "graph_ways": 1262,
+      "origin_snap_m": 18.1,
+      "nearest_rapid_transit": {
+        "name": "Горный институт",
+        "type": "subway_entrance",
+        "route_m": 1688.5,
+        "straight_m": 1347.0,
+        "minutes": 22.5,
+        "detour_ratio": 1.25,
+        "snap_to_graph_m": 0.0,
+        "lat": 59.932312,
+        "lon": 30.260821
+      },
+      "nearest_surface_stop": {
+        "name": "Севкабель Порт",
+        "type": "bus_stop",
+        "route_m": 94.3,
+        "straight_m": 92.9,
+        "minutes": 1.3,
+        "detour_ratio": 1.01,
+        "snap_to_graph_m": 76.2,
+        "lat": 59.923916,
+        "lon": 30.244618
+      }
+    },
+    "2110": {
+      "egrokn": "781711006530016",
+      "lat": 60.115098117,
+      "lon": 30.231994931,
+      "graph_nodes": 649,
+      "graph_ways": 95,
+      "origin_snap_m": 20.0,
+      "nearest_rapid_transit": null,
+      "nearest_surface_stop": {
+        "name": "1-й километр",
+        "type": "bus_stop",
+        "route_m": 163.7,
+        "straight_m": 162.3,
+        "minutes": 2.2,
+        "detour_ratio": 1.01,
+        "snap_to_graph_m": 143.6,
+        "lat": 60.113674,
+        "lon": 30.23135
+      }
+    },
+    "2200": {
+      "egrokn": "782011329160125",
+      "lat": 59.979066646,
+      "lon": 30.345950568,
+      "graph_nodes": 2533,
+      "graph_ways": 732,
+      "origin_snap_m": 51.4,
+      "nearest_rapid_transit": {
+        "name": "Лесная",
+        "type": "subway_entrance",
+        "route_m": 856.3,
+        "straight_m": 659.3,
+        "minutes": 11.4,
+        "detour_ratio": 1.3,
+        "snap_to_graph_m": 0.0,
+        "lat": 59.984919,
+        "lon": 30.344049
+      },
+      "nearest_surface_stop": {
+        "name": "Чугунная улица",
+        "type": "bus_stop",
+        "route_m": 196.8,
+        "straight_m": 141.3,
+        "minutes": 2.6,
+        "detour_ratio": 1.39,
+        "snap_to_graph_m": 145.4,
+        "lat": 59.977858,
+        "lon": 30.346736
+      }
+    }
+  }
+}

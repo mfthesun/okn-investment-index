@@ -423,6 +423,37 @@ def export_csv(result):
     return "\ufeff" + out.getvalue()
 
 
+def kendall_tau_b(base_ranks, exp_ranks):
+    """Точный коэффициент ранговой корреляции τ-b Кендалла с учётом связок.
+
+    Исключает пары, совпавшие одновременно в обоих ранжированиях, из
+    знаменателя по стандартной формуле: (C - D) / sqrt((C+D+tx_only)*(C+D+ty_only)).
+    """
+    n = len(base_ranks)
+    if n < 2 or n != len(exp_ranks):
+        return None
+    concordant = discordant = ties_base_only = ties_exp_only = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            base_diff = base_ranks[j] - base_ranks[i]
+            exp_diff = exp_ranks[j] - exp_ranks[i]
+            if base_diff == 0 and exp_diff == 0:
+                continue
+            if base_diff == 0:
+                ties_base_only += 1
+            elif exp_diff == 0:
+                ties_exp_only += 1
+            elif base_diff * exp_diff > 0:
+                concordant += 1
+            else:
+                discordant += 1
+    denominator = math.sqrt(
+        (concordant + discordant + ties_exp_only)
+        * (concordant + discordant + ties_base_only)
+    )
+    return (concordant - discordant) / denominator if denominator else None
+
+
 def experiment(seed=20261103, count=1000, amplitude=0.25):
     """
     Runs a Monte Carlo experiment that perturbs criterion group weights and measures ranking stability against the baseline.
@@ -466,17 +497,10 @@ def experiment(seed=20261103, count=1000, amplitude=0.25):
         # Групповые оценки неизменны; свертка выполняется тем же ядром.
         rows = rank([calculate(o, p) for o in objects()])
         ranks = {r["id"]: r["rank"] for r in rows}
-        concordant = discordant = ties = 0
-        for i, a in enumerate(base):
-            for b in base[i + 1 :]:
-                diff = ranks[b["id"]] - ranks[a["id"]]
-                concordant += diff > 0
-                discordant += diff < 0
-                ties += diff == 0
-        denominator = math.sqrt(
-            (concordant + discordant) * (concordant + discordant + ties)
+        tau = kendall_tau_b(
+            [r["rank"] for r in base],
+            [ranks[r["id"]] for r in base],
         )
-        tau = (concordant - discordant) / denominator if denominator else None
         samples.append(
             {
                 "iteration": iteration,
