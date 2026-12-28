@@ -1,13 +1,36 @@
 {
-  "version": "1.0",
-  "as_of": "2026-12-28",
+  "version": "2.1",
+  "as_of": "2026-12-29",
   "macro": {
     "cbr_key_rate_pct": 14.0,
     "inflation_yoy_pct": 7.29,
     "market_credit_spread_pct": 4.0,
     "market_credit_rate_pct": 18.0,
     "discount_rate_pct": 16.0,
-    "source": "Банк России (cbr-rates MCP на 27.12.2026); рыночная премия и ставка дисконтирования — явные допущения модели"
+    "source": "Банк России (cbr-rates MCP на 27.12.2026); рыночная премия (+4 п.п.) и ставка дисконтирования (16%) — номинальные допущения модели"
+  },
+  "inflation_indexation": {
+    "long_term_target_inflation_pct": 4.0,
+    "note": "Официальная среднесрочная цель Банка России по инфляции (4,0% в год). Применяется для номинальной индексации выручки и OPEX, чтобы номинальные денежные потоки соответствовали номинальной ставке дисконтирования 16,0%."
+  },
+  "risk_policy": {
+    "risk_cap_enabled": false,
+    "note": "Искусственный потолок совокупного коэффициента риска 1,60 из НИР 2 снят. В НИР 3 используется полное произведение подтверждённых флагов риска (survey × emergency_structures × overdue × litigation): 490 = 1,455; 1574 = 1,455; 2110 = 1,818; 2200 = 2,066."
+  },
+  "taxes_spb_2026": {
+    "corporate_profit_tax_pct": 25.0,
+    "profit_tax_basis": "ст. 284 НК РФ (с 01.01.2025: 8% федеральный + 17% региональный бюджет)",
+    "depreciation_years": 30,
+    "depreciation_basis": "10-я амортизационная группа (>30 лет, линейная амортизация капитальных вложений в реставрацию)",
+    "property_tax_spb_cadastral_pct": 2.0,
+    "property_tax_basis": "Закон СПб «О налоге на имущество организаций» и ст. 380 НК РФ (база — кадастровая стоимость здания)",
+    "federal_okn_property_tax_exempt": true,
+    "federal_okn_exempt_basis": "пп. 3 п. 4 ст. 374 НК РФ (федеральные ОКН не признаются объектом налогообложения)",
+    "regional_okn_spb_81_11_exemptions": [
+      {"min_restoration_mln_rub": 1000.0, "exempt_years": 5},
+      {"min_restoration_mln_rub": 500.0, "exempt_years": 3}
+    ],
+    "regional_okn_exempt_basis": "подп. 24 п. 1 ст. 11-1 Закона СПб от 14.07.1995 № 81-11 (освобождение 0% по региональным/местным ОКН при законченных вложениях в сохранение за 3 года подряд)"
   },
   "domrf_lending_2026": {
     "legal_basis": "Решение Минкультуры России от 24.08.2026 № 24-67441-01986-Р (ред. 16.11.2026); Правила отнесения по ПП РФ от 21.02.2026 № 175 (действует с 07.03.2026)",
@@ -32,7 +55,7 @@
     "operating_grace_days": 1827,
     "operating_grace_years": 5,
     "acceptance_act_deadline": "2030-12-31",
-    "reimbursement_formula_note": "При ключевой ставке ниже 15% государство компенсирует банку по обычному сегменту 0,7 * КС (сейчас 9,8%), по гостиничному 0,7 * КС + 3,0 п.п. (сейчас 12,8%). При КС 6% и ниже субсидия ставится на паузу."
+    "reimbursement_formula_note": "Двухступенчатый график погашения: в первые 5 лет эксплуатации (1 827 дней) действует льготная ставка 6%/9%, далее на остаток долга применяется рыночная ставка 18%."
   },
   "land_rules": {
     "contest_privatization_rent_rub_per_year": 1.0,
@@ -63,12 +86,34 @@
       "critical_7_9": 1.70
     }
   },
+  "zone_revenue_multipliers": {
+    "note": "Базовая поправка рыночной выручки по градостроительной зоне СПб (для сценариев без собственных location_multipliers).",
+    "historic_center": 1.0,
+    "city_middle": 0.78,
+    "suburb_periphery": 0.55
+  },
+  "exit_cap_rate_by_scenario": {
+    "note": "Ставки капитализации для расчёта терминальной стоимости на 15-м году по федеральным ориентирам IBC Real Estate / NF Group 2025–2026 гг. (качественные офисы и отели 9,5–11,5%, торговля и спецобъекты 11,5–13,0%).",
+    "museum": 12.5,
+    "gallery": 12.0,
+    "boutique_hotel": 10.5,
+    "headquarters": 10.5,
+    "gastro_event": 11.5,
+    "creative_cluster": 11.5,
+    "education_campus": 11.5,
+    "wellness_retreat": 11.0
+  },
   "finance_defaults": {
-    "useful_area_ratio": 0.75,
-    "opex_share_of_revenue": 0.25,
+    "useful_area_ratio": 0.72,
+    "opex_share_of_revenue": 0.30,
     "lot_acquisition_thousand_rub_per_sqm": 50.0,
     "base_unit_cost_thousand_rub_per_sqm": 110.0,
+    "sensitivity_base_unit_costs": {
+      "low_q1": 90.0,
+      "base_median": 110.0,
+      "high_q3": 150.0
+    },
     "horizon_years": 15,
-    "note": "Базовая ставка 110 тыс. руб./м² согласована с медианой полных затрат 223,4 тыс. руб./м² из procurement_contracts.json при типовом коэффициенте около 2,0."
+    "note": "После снятия потолка риска 1,60 базовая ставка 110 тыс. руб./м² получена делением медианы 260,1 тыс. руб./м² (10 реализованных и 8 объектов <10 000 м² из procurement_contracts.json v2.0) на типовой необрезанный множитель около 2,36. Квартили Q1–Q3 (210,7–358,1 тыс. руб./м²) соответствуют базовым ставкам ~90–150 тыс. руб./м²."
   }
 }

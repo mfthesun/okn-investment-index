@@ -154,6 +154,33 @@
             <button id="manual">Проверить ручным расчетом</button>
             <p id="manualResult" role="status"></p>
           </section>
+          <section class="panel" id="nir3Section">
+            <div class="section-title">
+              <h2>НИР 3: Инвесторская карточка и 8 сценариев</h2>
+              <select id="nir3Object" aria-label="Пилотный объект НИР 3"></select>
+            </div>
+            <p class="hint">
+              Актуальный срез 2026 г.: ПП РФ № 175 (6% отели от 2★ / 9% иные
+              функции), расширенная выборка реставрации СПб (n = 12), расчёт
+              пешей доступности по графу OSM и кросс-проверка с библиотекой
+              Urbanomy (ИДУ ИТМО).
+            </p>
+            <div id="nir3Card"></div>
+            <h3>Все 8 сценариев приспособления</h3>
+            <div id="nir3Scenarios" class="scroll"></div>
+            <h3>Сверка с неагентной библиотекой Urbanomy и портфелем 156 ОКН СПб</h3>
+            <div id="nir3Urbanomy"></div>
+            <div class="toolbar nir3-map-controls">
+              <label class="inline-check">
+                <input type="checkbox" id="toggleSpb156" />
+                Показать на карте все 156 ОКН СПб в неудовлетворительном состоянии
+              </label>
+              <label class="inline-check">
+                <input type="checkbox" id="toggleOsmRoutes" checked />
+                Показать пешие маршруты OSM от пилотов до метро
+              </label>
+            </div>
+          </section>
           <section class="panel">
             <div class="section-title">
               <h2>Расположение объектов</h2>
@@ -247,5 +274,6 @@
     <script src="/vendor/leaflet.js"></script>
     <script src="/map.js"></script>
     <script src="/app.js"></script>
+    <script src="/nir3.js"></script>
   </body>
 </html>

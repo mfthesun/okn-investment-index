@@ -161,8 +161,9 @@ def compute_nearest(lat: float, lon: float, stops_data: dict, graph_data: dict) 
         key=lambda item: item[1],
     )
 
-    # Дейкстра из точки объекта по всему локальному графу
+    # Дейкстра из точки объекта по всему локальному графу с сохранением предков
     dist: dict[int, float] = {origin_node: origin_snap}
+    prev: dict[int, int] = {}
     heap: list[tuple[float, int]] = [(origin_snap, origin_node)]
     while heap:
         cur_d, u = heapq.heappop(heap)
@@ -172,16 +173,45 @@ def compute_nearest(lat: float, lon: float, stops_data: dict, graph_data: dict) 
             nd = cur_d + w
             if nd < dist.get(v, math.inf):
                 dist[v] = nd
+                prev[v] = u
                 heapq.heappush(heap, (nd, v))
+
+    def reconstruct_route(target_node: int, slat: float, slon: float) -> list[list[float]]:
+        chain: list[int] = [target_node]
+        cur = target_node
+        while cur in prev:
+            cur = prev[cur]
+            chain.append(cur)
+        chain.reverse()
+        coords = [[round(lat, 6), round(lon, 6)]]
+        for nid in chain:
+            nlat, nlon = nodes[nid]
+            coords.append([round(nlat, 6), round(nlon, 6)])
+        coords.append([round(slat, 6), round(slon, 6)])
+        return coords
+
+    # Число уникальных остановок в радиусе 800 м по прямой
+    stops_800m = 0
+    seen_800m: set[tuple[str, str]] = set()
+    for kind in ("rapid", "surface"):
+        for sid, name, _subtype in stops[kind]:
+            slat, slon = nodes[sid]
+            if haversine_m(lat, lon, slat, slon) <= 800.0:
+                key = (kind, name)
+                if key not in seen_800m:
+                    seen_800m.add(key)
+                    stops_800m += 1
 
     # Предрасчитываем список узлов графа для привязки остановок (внутри 250 м)
     def best_for_kind(kind: str) -> dict | None:
         best = None
         for sid, name, subtype in stops[kind]:
             slat, slon = nodes[sid]
+            target_node = None
             if sid in dist:
                 total_d = dist[sid]
                 snap_d = 0.0
+                target_node = sid
             else:
                 # Ищем ближайший достигнутый узел графа в пределах разумного подхода
                 nearest_dist = math.inf
@@ -197,7 +227,8 @@ def compute_nearest(lat: float, lon: float, stops_data: dict, graph_data: dict) 
                     if sd <= MAX_SNAP_DIST_M and dist[gn] + sd < nearest_dist:
                         nearest_dist = dist[gn] + sd
                         snap_d = sd
-                if not math.isfinite(nearest_dist):
+                        target_node = gn
+                if not math.isfinite(nearest_dist) or target_node is None:
                     continue
                 total_d = nearest_dist
             straight_d = haversine_m(lat, lon, slat, slon)
@@ -211,17 +242,30 @@ def compute_nearest(lat: float, lon: float, stops_data: dict, graph_data: dict) 
                 "snap_to_graph_m": round(snap_d, 1),
                 "lat": round(slat, 6),
                 "lon": round(slon, 6),
+                "route_coords": reconstruct_route(target_node, slat, slon),
             }
             if best is None or item["route_m"] < best["route_m"]:
                 best = item
         return best
 
+    # Сохраняем компактный фрагмент дорожной сети для отрисовки карт без повторных запросов
+    road_edges = []
+    for el in graph_data.get("elements", []):
+        if el.get("type") != "way":
+            continue
+        nds = el.get("nodes") or []
+        line = [[round(nodes[n][0], 5), round(nodes[n][1], 5)] for n in nds if n in nodes]
+        if len(line) >= 2:
+            road_edges.append(line)
+
     return {
         "graph_nodes": len(graph_nodes),
         "graph_ways": ways_count,
         "origin_snap_m": round(origin_snap, 1),
+        "stops_within_800m": stops_800m,
         "nearest_rapid_transit": best_for_kind("rapid"),
         "nearest_surface_stop": best_for_kind("surface"),
+        "road_sample_count": len(road_edges),
     }
 
 

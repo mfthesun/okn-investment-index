@@ -84,6 +84,90 @@ class Nir3Test(unittest.TestCase):
         self.assertEqual(res["eligibility"]["loan_limit_mln_rub"], 2000.0)
         self.assertTrue(0 <= res["score_100"] <= 100)
 
+    def test_zone_multipliers_terminal_value_and_irr(self):
+        retreat = next(sc for sc in self.scenarios if sc["id"] == "wellness_retreat")
+        hotel = next(sc for sc in self.scenarios if sc["id"] == "boutique_hotel")
+        center = self.pilots[0]     # 490 -> historic_center
+        periphery = self.pilots[2]  # 2110 -> suburb_periphery
+
+        self.assertEqual(nir3.resolve_zone_multiplier(center, hotel, self.rules), 1.0)
+        self.assertLess(nir3.resolve_zone_multiplier(periphery, hotel, self.rules), 1.0)
+        # Для ретрита пригород — целевая зона (1.0)
+        self.assertEqual(nir3.resolve_zone_multiplier(periphery, retreat, self.rules), 1.0)
+
+        cf = nir3.compute_cashflow(center, self.rules, hotel, use_preferential_loan=True)
+        self.assertGreater(cf.terminal_value_mln, 0.0)
+        self.assertGreater(cf.npv_with_tv_mln, cf.net_present_value_mln)
+
+        # Эталонная проверка IRR: -100, +110 -> 10%
+        self.assertAlmostEqual(nir3.compute_irr([-100.0, 110.0]), 10.0, places=2)
+        self.assertIsNone(nir3.compute_irr([-100.0, -50.0]))
+
+    def test_sensitivity_analysis_and_artifacts_integrity(self):
+        from pathlib import Path
+
+        rows = nir3.run_sensitivity_analysis(self.pilots, self.scenarios, self.rules)
+        # 4 пилота * 3 цены * 3 ставки * 3 доли кредита = 108 строк
+        self.assertEqual(len(rows), 108)
+
+        root = Path(__file__).resolve().parents[1]
+        for rel in [
+            "results/nir3_scenarios_matrix.csv",
+            "results/nir3_criteria_threshold.csv",
+            "results/nir3_procurement_calibration.csv",
+            "results/nir3_sensitivity.csv",
+            "results/nir3_spb_portfolio_summary.json",
+            "results/nir3_urbanomy_comparison.csv",
+            "results/nir3_urbanomy_summary.json",
+            "results/figures/fig01_spb_okn_spatial_map.png",
+            "results/figures/fig02_pilots_walkability_osm.png",
+            "results/figures/fig03_procurement_cost_calibration.png",
+            "results/figures/fig04_scenarios_suitability_matrix.png",
+            "results/figures/fig05_criteria_threshold_subsidy.png",
+            "results/figures/fig06_urbanomy_crosscheck_ser.png",
+        ]:
+            p = root / rel
+            self.assertTrue(p.exists() and p.stat().st_size > 100, f"Отсутствует или пуст: {rel}")
+
+        # Проверка payload /api/nir3
+        import app as okn_app
+
+        payload = okn_app.build_nir3_payload()
+        self.assertEqual(len(payload["cards"]), 4)
+        self.assertEqual(len(payload["matrix"]), 32)
+        self.assertEqual(len(payload["spb_156"]), 156)
+        self.assertIsNotNone(payload["urbanomy"])
+
+    def test_uncapped_risk_two_stage_debt_taxes_and_all_osm_routes(self):
+        from src import finance
+
+        coeff = finance.load_coefficients()
+        # Потолок 1,60 снят в НИР 3: 2110 и 2200 имеют полное произведение > 1,60
+        kr_2110 = nir3.uncapped_risk_coefficient(self.pilots[2]["risk_flags"], coeff)
+        kr_2200 = nir3.uncapped_risk_coefficient(self.pilots[3]["risk_flags"], coeff)
+        self.assertGreater(kr_2110, 1.8)
+        self.assertGreater(kr_2200, 2.0)
+
+        # Двухступенчатый кредит: 5 лет по 6%, далее пересчёт на остаток по 18%
+        sched = nir3.build_two_stage_debt_schedule(100.0, 10, 6.0, 18.0, 5)
+        self.assertEqual(len(sched), 10)
+        self.assertGreater(sched[5][0], sched[4][0])  # скачок аннуитета на 6-й год
+
+        # Налоговые льготы: 2110 федеральный (0%), 490 региональный >= 1 млрд (5 лет)
+        fed_ex, fed_yrs = nir3.property_tax_holiday_years(self.pilots[2], 994.0, self.rules)
+        self.assertTrue(fed_ex)
+        self.assertEqual(fed_yrs, 0)
+        reg_ex, reg_yrs = nir3.property_tax_holiday_years(self.pilots[0], 2700.0, self.rules)
+        self.assertFalse(reg_ex)
+        self.assertEqual(reg_yrs, 5)
+
+        # У всех 4 пилотов (включая 2110 -> Левашово ж/д) есть реальный маршрут OSM
+        walk = nir3.load_walkability()
+        for oid in ("490", "1574", "2110", "2200"):
+            rapid = walk["objects"][oid]["nearest_rapid_transit"]
+            self.assertIsNotNone(rapid)
+            self.assertGreater(len(rapid.get("route_coords", [])), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

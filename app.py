@@ -3,6 +3,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import argparse
+import csv
 import json
 import uuid
 from urllib.parse import urlparse
@@ -10,6 +11,33 @@ from src import scenarios, scoring
 
 ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / "results/runs"
+
+
+def _read_json_if_exists(path: Path):
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _read_csv_if_exists(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8-sig") as fh:
+        return list(csv.DictReader(fh, delimiter=";"))
+
+
+def build_nir3_payload() -> dict:
+    """Собирает предрассчитанные артефакты НИР 3 для вкладки веб-приложения."""
+    return {
+        "cards": _read_json_if_exists(ROOT / "results/nir3_human_cards.json") or [],
+        "matrix": _read_csv_if_exists(ROOT / "results/nir3_scenarios_matrix.csv"),
+        "threshold": _read_csv_if_exists(ROOT / "results/nir3_criteria_threshold.csv"),
+        "procurement": _read_csv_if_exists(ROOT / "results/nir3_procurement_calibration.csv"),
+        "walkability": _read_json_if_exists(ROOT / "data/reference/walkability.json") or {"objects": {}},
+        "urbanomy": _read_json_if_exists(ROOT / "results/nir3_urbanomy_summary.json"),
+        "spb_portfolio_summary": _read_json_if_exists(ROOT / "results/nir3_spb_portfolio_summary.json"),
+        "spb_156": _read_csv_if_exists(ROOT / "results/nir3_spb_156_classified.csv"),
+    }
 
 
 def save(result):
@@ -115,6 +143,8 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                 }
             )
+        if route == "/api/nir3":
+            return self.send(build_nir3_payload())
         if route == "/api/runs":
             return self.send(
                 [
@@ -128,6 +158,7 @@ class Handler(BaseHTTPRequestHandler):
         files = {
             "/": "index.html",
             "/app.js": "app.js",
+            "/nir3.js": "nir3.js",
             "/map.js": "map.js",
             "/style.css": "style.css",
             "/vendor/leaflet.js": "vendor/leaflet.js",
@@ -137,6 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             kind = {
                 "/": "text/html",
                 "/app.js": "text/javascript",
+                "/nir3.js": "text/javascript",
                 "/style.css": "text/css",
                 "/map.js": "text/javascript",
                 "/vendor/leaflet.js": "text/javascript",

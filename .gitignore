@@ -20,7 +20,8 @@ venv/
 .ipynb_checkpoints/
 .DS_Store
 
-# локальные запуски и видеочерновики
+# локальные запуски, кэш тайлов и видеочерновики
+data/cache/
 results/runs/
 demo-recordings/
 results/browser-check/

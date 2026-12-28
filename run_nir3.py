@@ -4,7 +4,8 @@
 - nir3_scenarios_matrix.csv        (4 пилота x 8 сценариев приспособления)
 - nir3_criteria_threshold.csv      (эксперимент по 0–6 критериям и порогу льготы)
 - nir3_walkability_comparison.csv  (сравнение ручных оценок НИР 2 и расчёта OSM)
-- nir3_procurement_calibration.csv (открытая выборка проектов СПб 2023–2026)
+- nir3_procurement_calibration.csv (открытая выборка проектов СПб 2020–2026)
+- nir3_sensitivity.csv             (чувствительность к стоимости работ, ставке и доле кредита)
 - nir3_human_cards.json            (понятные карточки объектов по 100-балльной шкале)
 """
 
@@ -59,13 +60,27 @@ def main() -> None:
                 [
                     obj["kgiop_id"],
                     obj["name"],
+                    obj.get("urban_zone", ""),
                     sc["id"],
                     sc["name"],
                     res["score_100"],
                     cf["restoration_capex_mln"],
                     cf["total_investment_mln"],
                     cf["loan_rate_pct"],
+                    cf["risk_multiplier_uncapped"],
+                    cf["zone_revenue_multiplier"],
+                    cf["annual_noi_mln"],
+                    "фед. 0%" if cf["property_tax_federal_exempt"] else cf["property_tax_holiday_years"],
                     cf["npv_mln"],
+                    cf["npv_with_tv_mln"],
+                    cf["npv_with_tv_1rub_entry_mln"],
+                    cf["unlevered_npv_mln"],
+                    cf["terminal_value_mln"],
+                    cf["npv_market_mln"],
+                    cf["subsidy_npv_gain_mln"],
+                    cf["irr_pct"] if cf["irr_pct"] is not None else "",
+                    cf["irr_with_tv_pct"] if cf["irr_with_tv_pct"] is not None else "",
+                    cf["simple_payback_years"] if cf["simple_payback_years"] is not None else "",
                     cf["min_dscr"] if cf["min_dscr"] is not None else "",
                     res["land_use_match"],
                     res["walk_minutes_used"],
@@ -79,13 +94,27 @@ def main() -> None:
         [
             "ID КГИОП",
             "Объект",
+            "Зона",
             "Код сценария",
             "Сценарий приспособления",
             "Оценка 0–100",
             "Реставрация, млн руб.",
             "Все вложения, млн руб.",
             "Ставка кредита, %",
-            "NPV, млн руб.",
+            "k_risk (без потолка)",
+            "Коэфф. зоны",
+            "NOI (1 год), млн руб.",
+            "Льгота на им., лет",
+            "NPV без TV, млн руб.",
+            "NPV с TV, млн руб.",
+            "NPV с TV (вход 1 ₽), млн руб.",
+            "Unlevered NPV (без TV), млн руб.",
+            "TV на 15 год, млн руб.",
+            "NPV по рынку (18%), млн руб.",
+            "Выигрыш от льготы, млн руб.",
+            "IRR без TV, %",
+            "IRR с TV, %",
+            "Простая окупаемость, лет",
             "Мин. покрытие долга",
             "Совпадение ВРИ",
             "Пешком до узла, мин",
@@ -109,6 +138,7 @@ def main() -> None:
             "Ставка с программой, %",
             "Реставрация, млн руб.",
             "NPV с программой, млн руб.",
+            "NPV с TV и программой, млн руб.",
             "NPV по рынку, млн руб.",
             "Выигрыш от льготы, млн руб.",
         ],
@@ -122,6 +152,7 @@ def main() -> None:
                 r["rate_with_program_pct"],
                 r["restoration_capex_mln"],
                 r["npv_with_program_mln"],
+                r["npv_with_tv_program_mln"],
                 r["npv_market_mln"],
                 r["npv_gain_from_subsidy_mln"],
             ]
@@ -164,7 +195,7 @@ def main() -> None:
         w_rows,
     )
 
-    # 4. Калибровка стоимости по открытым проектам СПб 2023–2026
+    # 4. Калибровка стоимости по открытым проектам СПб 2020–2026
     write_csv(
         "nir3_procurement_calibration.csv",
         [
@@ -175,6 +206,7 @@ def main() -> None:
             "Бюджет (середина), млн руб.",
             "Удельная цена номинал, тыс./м²",
             "В ценах конца 2026, тыс./м²",
+            "Группа статуса",
             "Статус",
             "Источник",
         ],
@@ -187,10 +219,50 @@ def main() -> None:
                 c["cost_mln_rub_mid"],
                 c["unit_cost_nominal_thousand_rub"],
                 c["unit_cost_2026_thousand_rub"],
+                c.get("status_group", ""),
                 c["status"],
                 c["source"],
             ]
             for c in contracts["full_restoration_and_adaptation_2023_2026"]
+        ],
+    )
+
+    # 5. Анализ чувствительности
+    sens_rows = nir3.run_sensitivity_analysis(pilots, scenarios, rules=rules)
+    write_csv(
+        "nir3_sensitivity.csv",
+        [
+            "ID КГИОП",
+            "Объект",
+            "Код сценария",
+            "Сценарий",
+            "Кейс стоимости",
+            "База, тыс./м²",
+            "Ставка дисконт., %",
+            "Доля кредита",
+            "Реставрация, млн руб.",
+            "NPV без TV, млн руб.",
+            "NPV с TV, млн руб.",
+            "IRR с TV, %",
+            "Окупаемость, лет",
+        ],
+        [
+            [
+                r["object_id"],
+                r["object_name"],
+                r["scenario_id"],
+                r["scenario_name"],
+                r["cost_case"],
+                r["base_unit_cost_thousand_rub"],
+                r["discount_rate_pct"],
+                r["credit_share"],
+                r["restoration_capex_mln"],
+                r["npv_mln"],
+                r["npv_with_tv_mln"],
+                r["irr_with_tv_pct"] if r["irr_with_tv_pct"] is not None else "",
+                r["simple_payback_years"] if r["simple_payback_years"] is not None else "",
+            ]
+            for r in sens_rows
         ],
     )
 
@@ -201,8 +273,10 @@ def main() -> None:
     print("\nКраткие карточки пилотов:")
     for card in human_cards:
         print(
-            f"  {card['id']:>4}: {card['best_score_100']:>4}/100 | лучший сценарий: {card['best_scenario']} | "
-            f"реставрация: {card['restoration_range_mln']} | льгота: {card['support_status']}"
+            f"  {card['id']:>4}: {card['best_score_100']:>4}/100 | k_risk={card['risk_multiplier_uncapped']} | "
+            f"реставр.: {card['restoration_range_mln']} | NPV: {card['best_npv_mln']} / TV: {card['best_npv_with_tv_mln']} "
+            f"/ вход 1₽: {card['best_npv_with_tv_1rub_entry_mln']} | льгота: +{card['subsidy_npv_gain_mln']} млн | "
+            f"пешком: {card['walk_minutes_osm']} мин ({card['walk_station']})"
         )
 
 
