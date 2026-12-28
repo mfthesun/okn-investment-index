@@ -265,9 +265,9 @@
   "scope": "Только четыре пилотных объекта; не поиск по 156 или 141 объекту",
   "provenance": {
     "engine_version": "practice3-1.0",
-    "git_commit": "4e6a025488f4311a56323eae48d6c866ba401b8c",
+    "git_commit": "0a334b3ff8c9d3990069e57add14c75aa270a1a9",
     "sha256": {
-      "data/reference/pilot_objects.json": "9ab33690e1031a2c15a69fb65b7341becbf67a988f2fa7712a8e109b6a813564",
+      "data/reference/pilot_objects.json": "a20e4406aa5787a4f90899605bc901bcf7962bea3ea9c99377d9fcedb8445d33",
       "data/reference/criteria.json": "8fce4256f68b242cd3883ac1c0b77f6f0dc2814aad3c39b2fb0417cb979c6718",
       "data/reference/coefficients.json": "91a356abb9bc6051aafdf94f1bd9b64f67ff155d103f255daac81f0da92128e7",
       "data/reference/coordinates.json": "f5adc1afbf0bbb7ca67f6c9b2367ade403419fef757928102ced83dc6757fdd9",
@@ -276,7 +276,7 @@
       "src/scenarios.py": "3cab38780926a52cbcaff8c0418a57ef7bb05c03874253387e2f86d3e3654b55"
     },
     "data_date": "Срез НИР2; точная дата сводного среза не задана. Даты актов — в карточках.",
-    "calculated_at_utc": "2026-12-28T11:25:26.649446+00:00"
+    "calculated_at_utc": "2026-12-28T22:24:55.471583+00:00"
   },
   "name": "baseline"
 }

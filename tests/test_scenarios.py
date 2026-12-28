@@ -73,17 +73,17 @@ class ScenariosTest(unittest.TestCase):
                   against the expected sensitivity profile.
         """
         expected = {
-            60: [0.626, 0.615, 0.402, 0.487],
-            100: [0.598, 0.587, 0.371, 0.454],
-            150: [0.571, 0.562, 0.356, 0.428],
-            250: [0.548, 0.547, 0.344, 0.413],
+            60: [0.6255, 0.6150, 0.4019, 0.4870],
+            100: [0.5980, 0.5875, 0.3709, 0.4535],
+            150: [0.5705, 0.5625, 0.3559, 0.4285],
+            250: [0.5485, 0.5475, 0.3439, 0.4135],
         }
         for cost, values in expected.items():
             p = s.defaults()
             p.update(mode="experiment", cost=cost)
-            self.assertEqual(
-                [round(s.calculate(o, p)["iip"], 3) for o in s.objects()], values
-            )
+            actual = [s.calculate(o, p)["iip"] for o in s.objects()]
+            for act, exp in zip(actual, values):
+                self.assertAlmostEqual(act, exp, places=4)
 
     def test_independence(self):
         """
