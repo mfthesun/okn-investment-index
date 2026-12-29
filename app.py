@@ -36,7 +36,9 @@ def build_nir3_payload() -> dict:
         "walkability": _read_json_if_exists(ROOT / "data/reference/walkability.json") or {"objects": {}},
         "urbanomy": _read_json_if_exists(ROOT / "results/nir3_urbanomy_summary.json"),
         "spb_portfolio_summary": _read_json_if_exists(ROOT / "results/nir3_spb_portfolio_summary.json"),
+        "portfolio_evolution": _read_json_if_exists(ROOT / "data/reference/spb_portfolio_evolution.json"),
         "spb_156": _read_csv_if_exists(ROOT / "results/nir3_spb_156_classified.csv"),
+        "spb_173": _read_csv_if_exists(ROOT / "results/nir3_spb_173_classified.csv"),
     }
 
 

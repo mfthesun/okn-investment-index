@@ -119,25 +119,40 @@
       </table>
     `;
 
+    let recHtml = "";
+    let portHtml = "";
     if (nir3Data.urbanomy) {
       const u = nir3Data.urbanomy;
       const rec = (u.pilots_comparison || []).find((x) => x.kgiop_id === c.id);
       const port = nir3Data.spb_portfolio_summary?.neudy_156;
       const ser = u.ser_4_pilots;
-      const recHtml = rec
+      recHtml = rec
         ? `<p class="hint"><strong>Urbanomy (ИДУ ИТМО) для объекта ${esc(c.id)} (${esc(rec.urbanomy_land_use)}, k_risk=${nfmt(rec.risk_multiplier_uncapped, 3)}):</strong>
            типовые демо-бенчмарки СПб дают NPV <strong>${nfmt(rec.urbanomy_demo.npv_mln, 1)} млн ₽</strong>,
            с реальными сметами ОКН без льгот — <strong>${nfmt(rec.urbanomy_okn_calibrated.npv_mln, 1)} млн ₽</strong>
            (НИР 3 unlevered без TV: <strong>${nfmt(rec.nir3_levered_pp175.unlevered_npv_mln, 1)} млн ₽</strong>).
-           НИР 3 с кредитом ПП № 175 (5 лет льготы → 18%), налогами и TV — <strong>${nfmt(rec.nir3_levered_pp175.npv_with_tv_mln, 1)} млн ₽</strong>.</p>`
+           НИР 3 с кредитом по Правилам Минкультуры (5 лет льготы с даты выдачи → 18%), налогами и TV — <strong>${nfmt(rec.nir3_levered_pp175.npv_with_tv_mln, 1)} млн ₽</strong>.</p>`
         : "";
-      const portHtml = port
-        ? `<p class="hint"><strong>Портфель СПб (156 неудов):</strong> пригород и периферия — ${port.by_zone.suburb_periphery} (${nfmt(port.by_zone.suburb_periphery * 100 / port.total_objects, 1)}%),
-           исторический центр — ${port.by_zone.historic_center}, срединный пояс — ${port.by_zone.city_middle}.
-           Оценка постоянных рабочих мест по 4 пилотам (SEREstimator): <strong>${nfmt(ser.estimated_permanent_jobs, 0)} чел.</strong></p>`
+      portHtml = port
+        ? `<p class="hint"><strong>Портфель СПб (база НИР 2):</strong> пригород и периферия — ${esc(port.by_zone.suburb_periphery)} (${nfmt(port.by_zone.suburb_periphery * 100 / port.total_objects, 1)}%),
+           исторический центр — ${esc(port.by_zone.historic_center)}, срединный пояс — ${esc(port.by_zone.city_middle)}.${ser?.estimated_permanent_jobs !== undefined ? ` Оценка постоянных рабочих мест по 4 пилотам (офисная норма 18 м²/чел.): <strong>${nfmt(ser.estimated_permanent_jobs, 0)} чел.</strong>` : ""}</p>`
         : "";
-      $("nir3Urbanomy").innerHTML = recHtml + portHtml;
     }
+    const evo = nir3Data.portfolio_evolution;
+    let evoHtml = "";
+    if (evo && evo.kgiop_continuity && evo.domrf_nir3_2026) {
+      const kc = evo.kgiop_continuity;
+      const d2 = evo.domrf_nir2;
+      const d3 = evo.domrf_nir3_2026;
+      const prefYes = d3.by_preferential_credit?.["Да"] ?? 0;
+      const pm = evo.pilots_market_2026?.[c.id];
+      const pmTxt = pm
+        ? `<strong>Торги/статус пилота ${esc(c.id)} (29.12.2026):</strong> ${esc(pm.realization_status)} (${esc(pm.portal_status)})${pm.auction_form ? ` · ${esc(pm.auction_form)} ${esc(pm.auction_date || "")}` : ""}${pm.start_price_rub ? ` · нач. цена ${nfmt(pm.start_price_rub / 1e6, 2)} млн ₽` : ""}${pm.investor_role ? ` · ${esc(pm.investor_role)}` : ""}.`
+        : "";
+      evoHtml = `<p class="hint"><strong>Преемственность срезов (НИР 2 → 29.12.2026):</strong> КГИОП <strong>${esc(kc.nir2_total)} → ${esc(kc.nir3_2026_total)}</strong> (${esc(kc.common_count)} общих, ${nfmt(kc.retention_pct, 1)}%, +${esc(kc.added_count)} новых, −${esc(kc.removed_count)} переведён в удовл.);
+        наследие.дом.рф <strong>${esc(d2.total)} → ${esc(d3.total)}</strong> (инвестор найден: ${esc(d2.investor_found)} → ${esc(d3.by_realization_status?.["Инвестор найден"] ?? 0)}; льготный кредит: <strong>${esc(prefYes)}/${esc(d3.total)}</strong>).</p>${pmTxt ? `<p class="hint">${pmTxt}</p>` : ""}`;
+    }
+    $("nir3Urbanomy").innerHTML = recHtml + portHtml + evoHtml;
   }
 
   function syncMapOverlays() {
@@ -150,21 +165,26 @@
 
     spbLayer.clearLayers();
     if ($("toggleSpb156").checked) {
-      for (const r of nir3Data.spb_156 || []) {
+      const spbRows =
+        nir3Data.spb_173 && nir3Data.spb_173.length
+          ? nir3Data.spb_173
+          : nir3Data.spb_156 || [];
+      for (const r of spbRows) {
         const lat = Number(r.lat),
           lon = Number(r.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || r.is_pilot === "да")
           continue;
-        const col = zoneColors[r.urban_zone] || "#64748b";
+        const isNew = String(r.cohort || "").includes("новый");
+        const col = isNew ? "#10b981" : zoneColors[r.urban_zone] || "#64748b";
         L.circleMarker([lat, lon], {
-          radius: 5,
-          color: "#ffffff",
-          weight: 1,
+          radius: isNew ? 6 : 5,
+          color: isNew ? "#1f364d" : "#ffffff",
+          weight: isNew ? 1.5 : 1,
           fillColor: col,
-          fillOpacity: 0.78,
+          fillOpacity: isNew ? 0.92 : 0.78,
         })
           .bindPopup(
-            `<strong>${esc(r.name)}</strong><br>${esc(r.address)}<br>Район: ${esc(r.district)} · ${esc(zoneNames[r.urban_zone] || r.urban_zone)}<br>Ближайшее метро: ${esc(r.nearest_metro)} (${nfmt(r.metro_straight_km, 2)} км по прямой)`,
+            `<strong>${esc(r.name)}</strong><br>${esc(r.address)}<br>Район: ${esc(r.district)} · ${esc(zoneNames[r.urban_zone] || r.urban_zone)}${r.cohort ? `<br>Срез: ${esc(r.cohort)}` : ""}<br>Ближайшее метро: ${esc(r.nearest_metro)} (${nfmt(r.metro_straight_km, 2)} км по прямой)`,
           )
           .addTo(spbLayer);
       }
@@ -182,7 +202,7 @@
             opacity: 0.85,
           })
             .bindTooltip(
-              `Пилот ${oid} → метро «${esc(rapid.name)}»: ${nfmt(rapid.minutes, 1)} мин (${nfmt(rapid.route_m, 0)} м)`,
+              `Пилот ${esc(oid)} → «${esc(rapid.name)}»: ${nfmt(rapid.minutes, 1)} мин (${nfmt(rapid.route_m, 0)} м)`,
               { sticky: true },
             )
             .addTo(routesLayer);
@@ -202,6 +222,11 @@
     try {
       nir3Data = await api("/api/nir3");
       if (!nir3Data || !nir3Data.cards || !nir3Data.cards.length) return;
+      const nSpb = nir3Data.spb_173 && nir3Data.spb_173.length ? nir3Data.spb_173.length : (nir3Data.spb_156 || []).length;
+      const lbl = $("toggleSpb156Label");
+      if (lbl && nSpb) {
+        lbl.textContent = `Показать на карте все ${nSpb} ОКН СПб в неудовлетворительном состоянии`;
+      }
       $("nir3Object").innerHTML = nir3Data.cards
         .map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.name)}</option>`)
         .join("");

@@ -17,5 +17,6 @@ jobs:
       - run: python run_stats.py data/raw/dataset.xlsx
       - run: python scripts/analyze_spb_portfolio.py
       - run: python run_nir3.py
+      - run: python scripts/build_pages.py --check
       - run: python scripts/replay.py examples/scenario_a.json
       - run: python scripts/replay.py examples/scenario_b.json

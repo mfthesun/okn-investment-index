@@ -1,19 +1,28 @@
-"""Пространственная и статистическая диагностика портфеля ОКН СПб (dataset.xlsx).
+"""Пространственная и статистическая диагностика портфеля ОКН СПб.
 
-Анализирует два листа исходной выгрузки data/raw/dataset.xlsx:
-1) «Неуды» (156 ОКН СПб в неудовлетворительном состоянии):
-   - распределение по категориям значения, видам ОКН, эпохам, районам и 3 зонам СПб;
-   - расстояние до ближайшей станции метрополитена СПб (включая «Горный институт»);
-   - заполненность ключевых реестровых и кадастровых полей.
-2) «Наследие Дом РФ» (186 ОКН СПб на витрине):
-   - аудит полноты карточек (флаги Неуд, Акт неуд, АТС, Предмет охраны,
-     Охранное обязательство, Паспорт объекта, План границ, Площадь, Правообладатель);
-   - доли статусов реализации и пригодности для автоматического скрининга.
+Поддерживает два преемственных среза (НИР 2 → НИР 3):
+1) Базовый срез НИР 2 — data/raw/dataset.xlsx:
+   - «Неуды» (156 ОКН СПб в неудовлетворительном состоянии);
+   - «Наследие Дом РФ» (186 ОКН СПб на витрине).
+2) Актуализированный срез НИР 3 (при наличии локальных файлов под .gitignore):
+   - data/raw/nir3_kgiop_2026_12.xlsx («Неуды»: 173 ОКН, 106 колонок;
+     лист «Переведены в Удовлетворительное»);
+   - data/raw/nir3_domrf_2026_12.xlsx (198 ОКН, листы «Лист1» и «Документы»).
 
-Выход в results/:
+Поиск колонок выполняется по заголовкам, чтобы смещение индексов в 106-колоночной
+форме КГИОП не искажало площади, кадастровые стоимости и собственность.
+Персональные данные правообладателей и инвесторов в выходные файлы не пишутся.
+
+Выход в results/ (пересчитываемые файлы под .gitignore):
 - nir3_spb_156_classified.csv
 - nir3_spb_district_stats.csv
+- nir3_spb_173_classified.csv (при наличии среза 2026)
+- nir3_spb_district_stats_2026.csv (при наличии среза 2026)
+- nir3_spb_cohort_bridge.csv (мост преемственности НИР 2 → НИР 3)
 - nir3_spb_portfolio_summary.json
+
+Обезличенная компактная сводка для git и CI:
+- data/reference/spb_portfolio_evolution.json
 """
 
 from __future__ import annotations
@@ -21,6 +30,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -29,8 +39,20 @@ import openpyxl
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "data" / "raw" / "dataset.xlsx"
+KGIOP_2026 = ROOT / "data" / "raw" / "nir3_kgiop_2026_12.xlsx"
+DOMRF_2026 = ROOT / "data" / "raw" / "nir3_domrf_2026_12.xlsx"
+EVOLUTION_JSON = ROOT / "data" / "reference" / "spb_portfolio_evolution.json"
+DISTRICTS_JSON = ROOT / "data" / "reference" / "spb_districts_osm.json"
+_env_arch = os.environ.get("NIR3_ARCHIVE_STATS_PATH", "")
+ARCHIVE_STATS_PATH = Path(_env_arch) if _env_arch else Path("/home/mfthesun/Workspace/nir3_gdrive_2026-12-29/archive_toc_stats.json")
 RESULTS = ROOT / "results"
 PILOT_IDS = {"490", "1574", "2110", "2200"}
+PILOT_EGROKN = {
+    "490": "791410028760005",
+    "1574": "781410071140005",
+    "2110": "781711006530016",
+    "2200": "782011329160125",
+}
 
 # Дворцовая площадь (ядро исторического центра СПб)
 CENTER_LAT, CENTER_LON = 59.9390, 30.3159
@@ -78,7 +100,7 @@ SPB_METRO = [
 
 SUBURB_TOKENS = [
     ("Кронштадтский", ["кронштадт"]),
-    ("Курортный", ["сестрорецк", "зеленогорск", "песочн", "белоостров", "солнечн", "репино", "комарово", "смолячково", "молодежн", "ушково", "серово", "дибуны"]),
+    ("Курортный", ["сестрорецк", "зеленогорск", "белоостров", "солнечн", "репино", "комарово", "смолячково", "молодежн", "ушково", "серово", "дибуны"]),
     ("Пушкинский", ["г. пушкин", "г.пушкин", "пушкин,", "пушкин ", "г. павловск", "павловск,", "тярлево", "шушары"]),
     ("Петродворцовый", ["петергоф", "ломоносов", "стрельн"]),
     ("Колпинский", ["колпино", "металлострой", "понтонн", "саперн", "усть-ижора"]),
@@ -132,76 +154,100 @@ def infer_epoch(year: int | None) -> str:
     return "1955 и позднее"
 
 
+_DISTRICTS_CACHE: list[tuple[str, list[tuple[tuple[float, float, float, float], list[list[list[float]]]]]]] | None = None
+
+
+def _load_districts() -> list[tuple[str, list[tuple[tuple[float, float, float, float], list[list[list[float]]]]]]]:
+    global _DISTRICTS_CACHE
+    if _DISTRICTS_CACHE is not None:
+        return _DISTRICTS_CACHE
+    if not DISTRICTS_JSON.exists():
+        _DISTRICTS_CACHE = []
+        return _DISTRICTS_CACHE
+    raw = json.loads(DISTRICTS_JSON.read_text(encoding="utf-8"))
+    loaded = []
+    for d in raw.get("districts", []):
+        polys = []
+        for rings in d.get("polygons", []):
+            outer = rings[0]
+            xs = [pt[0] for pt in outer]
+            ys = [pt[1] for pt in outer]
+            bbox = (min(xs), min(ys), max(xs), max(ys))
+            polys.append((bbox, rings))
+        loaded.append((d["name"], polys))
+    _DISTRICTS_CACHE = loaded
+    return _DISTRICTS_CACHE
+
+
+def _point_in_ring(lon: float, lat: float, ring: list[list[float]]) -> bool:
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _point_in_district_polygons(lon: float, lat: float) -> str:
+    for name, polys in _load_districts():
+        for (minx, miny, maxx, maxy), rings in polys:
+            if not (minx <= lon <= maxx and miny <= lat <= maxy):
+                continue
+            if _point_in_ring(lon, lat, rings[0]):
+                if not any(_point_in_ring(lon, lat, hole) for hole in rings[1:]):
+                    return name
+    return ""
+
+
+def _nearest_district_within_km(lon: float, lat: float, max_km: float = 0.3) -> str:
+    best_name, best_d = "", max_km
+    for name, polys in _load_districts():
+        for (minx, miny, maxx, maxy), rings in polys:
+            if lon < minx - 0.01 or lon > maxx + 0.01 or lat < miny - 0.005 or lat > maxy + 0.005:
+                continue
+            for vx, vy in rings[0]:
+                d = haversine_km(lat, lon, vy, vx)
+                if d < best_d:
+                    best_d = d
+                    best_name = name
+    return best_name
+
+
 def infer_district(address: str, lat: float | None, lon: float | None, name: str = "") -> str:
+    # 1. Точный point-in-polygon по 18 полигонам районов СПб (OpenStreetMap admin_level=5)
+    if lat is not None and lon is not None:
+        exact = _point_in_district_polygons(lon, lat)
+        if exact:
+            return exact
+        # 2. Ближайший полигон в радиусе 300 м (набережные/опоры/прибрежные участки)
+        near = _nearest_district_within_km(lon, lat, max_km=0.3)
+        if near:
+            return near
+
+    # 3. Адресный fallback (для морских фортов вне береговой линии или отсутствующих координат)
     low = f"{address} {name}".lower()
     for dist_name, tokens in SUBURB_TOKENS:
         if any(t in low for t in tokens):
             return dist_name
-    if any(t in low for t in ["лисий нос", "лахта", "ольгино", "парголово", "шувалово", "озерки"]):
-        if "парголово" in low or "шувалово" in low or "озерки" in low:
-            return "Выборгский"
+    if any(t in low for t in ["левашово", "парголово", "шувалово", "озерки", "большой сампсониевск", "лесной пр", "сампсониевск"]):
+        return "Выборгский"
+    if any(t in low for t in ["лисий нос", "лахта", "ольгино"]):
         return "Приморский"
-    if any(t in low for t in ["левашово"]):
-        return "Выборгский"
-    if any(t in low for t in ["каменный остров", "елагин", "крестовский", "петроградск", "большой пр. п.с", "большая зеленина", "большая пушкарская", "каменноостровск", "малая посадская", "льва толстого"]):
-        return "Петроградский"
-    if any(t in low for t in ["в.о.", "васильевск", "линия ", "кожевенная", "кадетск", "набережная макарова", "средний пр", "большой пр. в.о", "шмидта", "университетск"]):
-        return "Василеостровский"
-    if any(t in low for t in ["вознесенск", "англииск", "английск", "галерн", "садовая", "якубовича", "обводного", "фонтанк", "мойк", "пряжк", "канонер", "старо-калинкин", "рижск", "измайловск", "загородн", "лермонтовск", "декабрист"]):
-        if lon is not None and lon < 30.335 and (lat is None or lat < 59.942):
-            return "Адмиралтейский"
-    if any(t in low for t in ["невский", "литейный", "шпалерная", "таврическ", "суворовск", "кирочн", "моховая", "итальянск", "миллионная", "дворцов", "гороховая", "конюшен", "восстания", "владимирск", "лиговск", "рублей", "рубинштейна", "марат", "достоевск", "разъезж", "чернышевск"]):
-        if lon is not None and lon >= 30.325:
-            return "Центральный"
-    if any(t in low for t in ["варваринск", "лесной", "выборгск", "пироговск", "сампсониевск", "кантемировск", "чугунн", "энгельса", "полюстровск", "свердловск"]):
-        return "Выборгский"
-    if any(t in low for t in ["расстанн", "тамбовск", "бухарест", "волковск", "салов", "фучик"]):
-        return "Фрунзенский"
-    if any(t in low for t in ["окраинн", "ириновск", "среднеохтинск", "большеохтинск", "малоохтинск", "химиков", "пороховых", "революции", "заневск", "новочеркасск", "ржевск"]):
-        return "Красногвардейский"
-    if any(t in low for t in ["обуховск", "шлиссельбург", "рыбацк", "бабушкин", "седов", "октябрьск"]):
-        return "Невский"
-    if any(t in low for t in ["стачек", "нарвск", "петергофское", "автов", "промышленная", "балтийск", "городецк", "кировск"]):
-        return "Кировский"
-    if any(t in low for t in ["московск", "варшавск", "пулковск", "благодатн", "лиговск", "кубинск"]):
-        if lat is not None and lat < 59.90:
-            return "Московский"
-    if lat is None or lon is None:
-        return "не определён"
-    # Геофоллбек по координатам СПб
-    if lat > 60.05 and lon < 30.05:
-        return "Курортный"
-    if lat > 59.98 and lon < 29.85:
-        return "Кронштадтский"
-    if lat < 59.86 and lon < 29.98:
-        return "Петродворцовый"
-    if lat < 59.78 and lon > 30.35:
-        return "Пушкинский"
-    if lat < 59.80 and lon > 30.52:
-        return "Колпинский"
-    if lat < 59.85 and lon < 30.22:
-        return "Красносельский"
-    if 59.922 <= lat <= 59.953 and 30.22 <= lon <= 30.305:
-        return "Василеостровский"
-    if 59.950 <= lat <= 59.982 and 30.24 <= lon <= 30.335:
-        return "Петроградский"
-    if 59.910 <= lat <= 59.940 and 30.27 <= lon <= 30.332:
-        return "Адмиралтейский"
-    if 59.915 <= lat <= 59.955 and 30.332 <= lon <= 30.405:
+    if any(t in low for t in ["апраксин двор", "мариинского рынка", "конюшенн", "литейный", "невский", "шпалерная", "евгеньевская", "садовая улица, дом 28-30"]):
         return "Центральный"
-    if lat >= 59.955 and 30.32 <= lon <= 30.41:
-        return "Выборгский"
-    if 59.90 <= lat <= 59.98 and lon > 30.40:
-        return "Красногвардейский"
-    if lat < 59.90 and lon > 30.41:
-        return "Невский"
-    if lat < 59.90 and 30.30 <= lon <= 30.38:
-        return "Московский"
-    if lat < 59.90 and 30.22 <= lon < 30.30:
-        return "Кировский"
-    if lat >= 59.97 and lon < 30.29:
-        return "Приморский"
-    return "прочие районы"
+    if any(t in low for t in ["арсенальная наб"]):
+        return "Калининский"
+    if any(t in low for t in ["каменный остров", "елагин", "крестовский", "петроградск", "каменноостровск", "красного курсанта", "петровский пр"]):
+        return "Петроградский"
+    if any(t in low for t in ["в.о.", "васильевск", "кожевенная", "лейтенанта шмидта", "университетск"]):
+        return "Василеостровский"
+    if any(t in low for t in ["вознесенск", "англииск", "английск", "галерн", "якубовича", "обводного наб. канала, 116"]):
+        return "Адмиралтейский"
+    return "не определён"
 
 
 def infer_zone(lat: float | None, lon: float | None, district: str) -> str:
@@ -226,6 +272,48 @@ def nearest_metro(lat: float, lon: float) -> tuple[str, float]:
     return best_name, round(best_d, 2)
 
 
+def norm_text(v) -> str:
+    if v is None:
+        return ""
+    return re.sub(r"\s+", " ", str(v).strip())
+
+
+def find_col(hdr: list[str], *substrings: str, exact: bool = False, exclude: tuple[str, ...] = ()) -> int | None:
+    """Находит индекс колонки по заголовку (без чувствительности к регистру и переносам)."""
+    low_hdr = [norm_text(h).lower() for h in hdr]
+    for sub in substrings:
+        sub_low = sub.lower()
+        for i, h in enumerate(low_hdr):
+            if not h:
+                continue
+            if exclude and any(ex.lower() in h for ex in exclude):
+                continue
+            if exact and h == sub_low:
+                return i
+            if not exact and sub_low in h:
+                return i
+    return None
+
+
+def safe_get(row: tuple, idx: int | None):
+    if idx is None or idx >= len(row):
+        return None
+    return row[idx]
+
+
+def format_date_str(v) -> str:
+    if v is None:
+        return ""
+    if hasattr(v, "strftime"):
+        return v.strftime("%Y-%m-%d")
+    s = norm_text(v)
+    if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+        return s[:10]
+    if re.match(r"^\d{2}\.\d{2}\.\d{4}", s):
+        return s[:10]
+    return s
+
+
 def is_filled(v) -> bool:
     if v is None:
         return False
@@ -233,9 +321,51 @@ def is_filled(v) -> bool:
     return s not in {"", "-", "—", "none", "н/д", "нет данных", "отсутствует"}
 
 
-def analyze_neudy(ws) -> tuple[list[dict], dict]:
+def analyze_neudy(ws, cohort_map: dict[str, str] | None = None, base_ids: set[str] | None = None, base_headers: set[str] | None = None) -> tuple[list[dict], dict]:
     rows = list(ws.iter_rows(values_only=True))
-    hdr = rows[0]
+    hdr = [norm_text(h) for h in rows[0]]
+
+    i_num = find_col(hdr, "№ п/п")
+    i_egr = find_col(hdr, "егрокн")
+    i_kid = find_col(hdr, "уникальный номер окн")
+    i_name = find_col(hdr, "наименование окн")
+    i_lat = find_col(hdr, "широта")
+    i_lon = find_col(hdr, "долгота")
+    i_addr_npa = find_col(hdr, "адрес нпа")
+    i_addr_kzr = find_col(hdr, "адрес кзр")
+    i_cat = find_col(hdr, "категория", exact=True)
+    i_kind = find_col(hdr, "вид объекта", exact=True)
+    i_year = find_col(hdr, "дата создания окн")
+    i_cond = find_col(hdr, "состояние окн")
+    i_ats = find_col(hdr, "дата составления акта технического состояния")
+    i_neud_dt = find_col(hdr, "дата решения (акта) об отнесении")
+    i_po = find_col(hdr, "наличие утвержденного предмета охраны")
+    i_pg = find_col(hdr, "наличие утвержденных границ территории")
+    i_oo = find_col(hdr, "наличие охранного обязательства")
+    i_own = find_col(hdr, "вид собственности")
+    i_cad_bld = find_col(hdr, "кадастровая стоимость здания")
+    i_area_bld = find_col(hdr, "площадь (кв.м)", exact=True)
+    if i_area_bld is None:
+        i_area_bld = find_col(hdr, "площадь (кв.м)", exclude=("зу", "увеличение"))
+    i_plot_sqm = find_col(hdr, "площадь зу")
+    i_cad_plot = find_col(hdr, "кадастровая стоимость земельного участка")
+    i_vri = find_col(hdr, "ври зу", exact=True)
+    i_hist = find_col(hdr, "исторического поселения")
+
+    valid_rows: list[tuple] = []
+    for r in rows[1:]:
+        if not r:
+            continue
+        kid = norm_text(safe_get(r, i_kid))
+        cond = norm_text(safe_get(r, i_cond)).lower()
+        if not kid and cond != "неуд":
+            continue
+        if base_ids is not None and not kid:
+            continue
+        if i_num is not None and not kid and safe_get(r, i_num) is None:
+            continue
+        valid_rows.append(r)
+
     items: list[dict] = []
     cat_counter = Counter()
     kind_counter = Counter()
@@ -246,16 +376,14 @@ def analyze_neudy(ws) -> tuple[list[dict], dict]:
     metro_dist_buckets = Counter()
     hist_settlement_counter = Counter()
 
-    for r in rows[1:]:
-        if not r or r[0] is None:
-            continue
-        kgiop_id = str(r[2]).strip() if r[2] is not None else ""
-        egrokn = str(r[1]).strip() if r[1] is not None else ""
-        name = str(r[4]).strip() if r[4] is not None else ""
-        lat = parse_float(r[5])
-        lon = parse_float(r[6])
-        addr = str(r[7] or r[8] or "").strip()
-        cat_raw = str(r[9] or "").strip().lower()
+    for r in valid_rows:
+        kgiop_id = norm_text(safe_get(r, i_kid))
+        egrokn = norm_text(safe_get(r, i_egr))
+        name = norm_text(safe_get(r, i_name))
+        lat = parse_float(safe_get(r, i_lat))
+        lon = parse_float(safe_get(r, i_lon))
+        addr = norm_text(safe_get(r, i_addr_npa) or safe_get(r, i_addr_kzr))
+        cat_raw = norm_text(safe_get(r, i_cat)).lower()
         if "федерал" in cat_raw:
             cat = "Федеральный"
         elif "регионал" in cat_raw:
@@ -266,14 +394,14 @@ def analyze_neudy(ws) -> tuple[list[dict], dict]:
             cat = "Выявленный"
         else:
             cat = "Не указана"
-        kind = str(r[10] or "Не указан").strip()
-        year = parse_year(r[11])
+        kind = norm_text(safe_get(r, i_kind)) or "Не указан"
+        year = parse_year(safe_get(r, i_year))
         epoch = infer_epoch(year)
         district = infer_district(addr, lat, lon, name)
         zone = infer_zone(lat, lon, district)
-        hist_flag = str(r[49] or "не указано").strip().lower()
+        hist_flag = norm_text(safe_get(r, i_hist)).lower() or "не указано"
 
-        own_raw = str(r[30] or "").strip().lower()
+        own_raw = norm_text(safe_get(r, i_own)).lower()
         if "частн" in own_raw:
             own = "Частная"
         elif "федерал" in own_raw:
@@ -301,10 +429,17 @@ def analyze_neudy(ws) -> tuple[list[dict], dict]:
             else:
                 metro_dist_buckets["> 3,0 км (вне пешей зоны)"] += 1
 
-        area_sqm = parse_float(r[41])
-        plot_sqm = parse_float(r[43])
-        cad_bld = parse_float(r[37])
-        cad_plot = parse_float(r[44])
+        area_sqm = parse_float(safe_get(r, i_area_bld))
+        plot_sqm = parse_float(safe_get(r, i_plot_sqm))
+        cad_bld = parse_float(safe_get(r, i_cad_bld))
+        cad_plot = parse_float(safe_get(r, i_cad_plot))
+        neud_date = format_date_str(safe_get(r, i_neud_dt))
+
+        cohort = "база НИР 2"
+        if base_ids is not None:
+            cohort = "НИР 2 → НИР 3" if kgiop_id in base_ids else "новый (авг–дек 2026)"
+        elif cohort_map and kgiop_id in cohort_map:
+            cohort = cohort_map[kgiop_id]
 
         cat_counter[cat] += 1
         kind_counter[kind] += 1
@@ -314,52 +449,64 @@ def analyze_neudy(ws) -> tuple[list[dict], dict]:
         own_counter[own] += 1
         hist_settlement_counter[hist_flag] += 1
 
-        items.append(
-            {
-                "kgiop_id": kgiop_id,
-                "egrokn": egrokn,
-                "name": name,
-                "address": addr,
-                "district": district,
-                "urban_zone": zone,
-                "category": cat,
-                "kind": kind,
-                "year_created": year if year is not None else "",
-                "epoch": epoch,
-                "ownership": own,
-                "lat": round(lat, 6) if lat is not None else "",
-                "lon": round(lon, 6) if lon is not None else "",
-                "nearest_metro": metro_name,
-                "metro_straight_km": metro_km if metro_km is not None else "",
-                "area_sqm": area_sqm if area_sqm is not None else "",
-                "plot_sqm": plot_sqm if plot_sqm is not None else "",
-                "cadastral_building_rub": cad_bld if cad_bld is not None else "",
-                "cadastral_plot_rub": cad_plot if cad_plot is not None else "",
-                "is_pilot": "да" if kgiop_id in PILOT_IDS else "нет",
-                "in_hist_settlement": hist_flag,
-            }
-        )
+        item = {
+            "kgiop_id": kgiop_id,
+            "egrokn": egrokn,
+            "name": name,
+            "address": addr,
+            "district": district,
+            "urban_zone": zone,
+            "category": cat,
+            "kind": kind,
+            "year_created": year if year is not None else "",
+            "epoch": epoch,
+            "ownership": own,
+            "lat": round(lat, 6) if lat is not None else "",
+            "lon": round(lon, 6) if lon is not None else "",
+            "nearest_metro": metro_name,
+            "metro_straight_km": metro_km if metro_km is not None else "",
+            "area_sqm": area_sqm if area_sqm is not None else "",
+            "plot_sqm": plot_sqm if plot_sqm is not None else "",
+            "cadastral_building_rub": cad_bld if cad_bld is not None else "",
+            "cadastral_plot_rub": cad_plot if cad_plot is not None else "",
+            "is_pilot": "да" if kgiop_id in PILOT_IDS else "нет",
+            "in_hist_settlement": hist_flag,
+        }
+        if base_ids is not None:
+            item["neud_date"] = neud_date
+            item["cohort"] = cohort
+        items.append(item)
 
     n = len(items)
     key_fields = [
-        ("Координаты", lambda r: parse_float(r[5]) is not None and parse_float(r[6]) is not None),
-        ("Акт тех. состояния (дата)", lambda r: is_filled(r[13])),
-        ("Акт отнесения к неуд. (дата)", lambda r: is_filled(r[14])),
-        ("Предмет охраны", lambda r: is_filled(r[16])),
-        ("Границы территории", lambda r: is_filled(r[17])),
-        ("Охранное обязательство", lambda r: is_filled(r[18])),
-        ("Вид собственности", lambda r: is_filled(r[30])),
-        ("Площадь здания (ЕГРН)", lambda r: parse_float(r[41]) is not None),
-        ("Кадастровая стоимость здания", lambda r: parse_float(r[37]) is not None),
-        ("Площадь ЗУ (ЕГРН)", lambda r: parse_float(r[43]) is not None),
-        ("Кадастровая стоимость ЗУ", lambda r: parse_float(r[44]) is not None),
-        ("ВРИ ЗУ", lambda r: is_filled(r[45])),
+        ("Координаты", lambda r: parse_float(safe_get(r, i_lat)) is not None and parse_float(safe_get(r, i_lon)) is not None),
+        ("Акт тех. состояния (дата)", lambda r: is_filled(safe_get(r, i_ats))),
+        ("Акт отнесения к неуд. (дата)", lambda r: is_filled(safe_get(r, i_neud_dt))),
+        ("Предмет охраны", lambda r: is_filled(safe_get(r, i_po))),
+        ("Границы территории", lambda r: is_filled(safe_get(r, i_pg))),
+        ("Охранное обязательство", lambda r: is_filled(safe_get(r, i_oo))),
+        ("Вид собственности", lambda r: is_filled(safe_get(r, i_own))),
+        ("Площадь здания (ЕГРН)", lambda r: parse_float(safe_get(r, i_area_bld)) is not None),
+        ("Кадастровая стоимость здания", lambda r: parse_float(safe_get(r, i_cad_bld)) is not None),
+        ("Площадь ЗУ (ЕГРН)", lambda r: parse_float(safe_get(r, i_plot_sqm)) is not None),
+        ("Кадастровая стоимость ЗУ", lambda r: parse_float(safe_get(r, i_cad_plot)) is not None),
+        ("ВРИ ЗУ", lambda r: is_filled(safe_get(r, i_vri))),
     ]
     completeness = {}
-    valid_rows = [r for r in rows[1:] if r and r[0] is not None]
     for label, fn in key_fields:
         cnt = sum(1 for r in valid_rows if fn(r))
         completeness[label] = {"filled": cnt, "total": n, "pct": round(cnt * 100.0 / n, 1)}
+
+    # Проверка новых аналитических/инфраструктурных/рыночных колонок строго по заголовкам относительно НИР 2
+    empty_template_cols = 0
+    new_cols_checked = 0
+    if base_headers is not None:
+        for idx, h in enumerate(hdr):
+            if not h or h.lower() in base_headers:
+                continue
+            new_cols_checked += 1
+            if not any(is_filled(safe_get(r, idx)) for r in valid_rows):
+                empty_template_cols += 1
 
     summary = {
         "total_objects": n,
@@ -375,6 +522,12 @@ def analyze_neudy(ws) -> tuple[list[dict], dict]:
         "in_historical_settlement_raw": dict(hist_settlement_counter.most_common()),
         "completeness": completeness,
     }
+    if new_cols_checked:
+        summary["new_template_columns_audit"] = {
+            "checked": new_cols_checked,
+            "completely_empty": empty_template_cols,
+            "fill_rate_pct": round((new_cols_checked - empty_template_cols) * 100.0 / new_cols_checked, 1),
+        }
     return items, summary
 
 
@@ -419,51 +572,402 @@ def analyze_domrf(ws) -> dict:
     }
 
 
+def analyze_domrf_2026(wb) -> tuple[dict, dict]:
+    """Разбор выгрузки ЛК наследие.дом.рф от 29.12.2026 (листы Лист1 и Документы).
+    Строго без сохранения/вывода ФИО, ИНН, КПП, телефонов и email инвесторов."""
+    ws = wb["Лист1"]
+    rows = list(ws.iter_rows(values_only=True))
+    hdr = [norm_text(h) for h in rows[0]]
+    data = [r for r in rows[2:] if r and r[0] is not None and norm_text(r[0]) != ""]
+    n = len(data)
+
+    def dist_idx(idx: int | None) -> dict:
+        if idx is None:
+            return {}
+        cnt = Counter(norm_text(safe_get(r, idx)) if is_filled(safe_get(r, idx)) else "пусто" for r in data)
+        return dict(cnt.most_common())
+
+    def filled_idx(idx: int | None) -> dict:
+        if idx is None:
+            return {"filled": 0, "total": n, "pct": 0.0}
+        cnt = sum(1 for r in data if is_filled(safe_get(r, idx)))
+        return {"filled": cnt, "total": n, "pct": round(cnt * 100.0 / n, 1)}
+
+    i_id = 0
+    i_status = find_col(hdr, "статус", exact=True)
+    i_egr = find_col(hdr, "егрокн")
+    i_name = find_col(hdr, "название объекта")
+    i_cat = find_col(hdr, "категория объекта")
+    i_real = find_col(hdr, "статус реализации")
+    i_agent = find_col(hdr, "в агентировании")
+    i_area = find_col(hdr, "общая площадь окн")
+    i_own = find_col(hdr, "вид собственности")
+    i_rest_st = find_col(hdr, "статус восстановления")
+    i_pd_due = find_col(hdr, "срок разработки пд")
+    i_work_due = find_col(hdr, "срок проведения работ")
+    i_1000 = find_col(hdr, "программа 1000 окн")
+    i_pref = find_col(hdr, "льготным кредитованием")
+
+    # Подзаголовки торгов (row 1): не читаем ФИО/ИНН/телефон/email!
+    sub = [norm_text(h) for h in rows[1]]
+    i_form = find_col(sub, "форма торгов")
+    i_start_price = find_col(sub, "начальная цена")
+    i_torgi_date = find_col(sub, "дата проведения торгов")
+    i_torgi_status = find_col(sub, "статус торгов")
+    i_inv_status = find_col(sub, "статус инвестора")
+    i_inv_pd_due = find_col(sub, "максимальный срок разработки пд")
+    i_inv_work_due = find_col(sub, "максимальный срок восстановления")
+    i_final_price = find_col(sub, "итоговая цена")
+
+    # Инженерные коммуникации
+    utilities = {}
+    for col_name in ("Электроснабжение", "Водоснабжение", "Водоотведение", "Отопление", "Газоснабжение"):
+        idx = find_col(hdr, col_name, exact=True)
+        utilities[col_name] = dist_idx(idx)
+
+    # Обезличенная сводка итоговых цен торгов (тыс. руб./м²)
+    final_prices_rub_per_sqm_k = []
+    final_low = []
+    final_market = []
+    for r in data:
+        p = parse_float(safe_get(r, i_final_price))
+        s = parse_float(safe_get(r, i_area))
+        if p is not None and s is not None and s > 0:
+            ppm = round(p / s / 1000.0, 2)
+            final_prices_rub_per_sqm_k.append(ppm)
+            if ppm < 10.0:
+                final_low.append(ppm)
+            else:
+                final_market.append(ppm)
+
+    # Объекты на льготном кредитовании (только ID, ЕГРОКН, название, площадь, сроки)
+    pref_credit_objs = []
+    for r in data:
+        if norm_text(safe_get(r, i_pref)).lower() == "да":
+            pref_credit_objs.append({
+                "domrf_id": norm_text(safe_get(r, i_id)).removesuffix(".0"),
+                "egrokn": norm_text(safe_get(r, i_egr)),
+                "name": norm_text(safe_get(r, i_name)),
+                "area_sqm": parse_float(safe_get(r, i_area)),
+                "program_1000_okn": norm_text(safe_get(r, i_1000)),
+                "restoration_status": norm_text(safe_get(r, i_rest_st)),
+            })
+
+    # Документы (лист «Документы»)
+    docs_completeness = {}
+    if "Документы" in wb.sheetnames:
+        drows = list(wb["Документы"].iter_rows(values_only=True))
+        dhdr = [norm_text(h) for h in drows[0]]
+        ddata = [r for r in drows[1:] if r and r[0] is not None]
+        for idx in range(9, len(dhdr)):
+            if not dhdr[idx]:
+                continue
+            yes = sum(1 for r in ddata if norm_text(safe_get(r, idx)).lower() == "да")
+            docs_completeness[dhdr[idx]] = {
+                "filled": yes,
+                "total": len(ddata),
+                "pct": round(yes * 100.0 / len(ddata), 1),
+            }
+
+    # Ретроспективный рыночный статус 4 пилотов (СТРОГО без ФИО/ИНН/контактов инвестора)
+    egr_to_pilot = {egr: pid for pid, egr in PILOT_EGROKN.items()}
+    pilots_market = {}
+    for r in data:
+        egr = norm_text(safe_get(r, i_egr))
+        if egr in egr_to_pilot:
+            pid = egr_to_pilot[egr]
+            pilots_market[pid] = {
+                "kgiop_id": pid,
+                "domrf_id": norm_text(safe_get(r, i_id)).removesuffix(".0"),
+                "egrokn": egr,
+                "name": norm_text(safe_get(r, i_name)),
+                "portal_status": norm_text(safe_get(r, i_status)),
+                "realization_status": norm_text(safe_get(r, i_real)),
+                "restoration_status": norm_text(safe_get(r, i_rest_st)),
+                "in_domrf_agency": norm_text(safe_get(r, i_agent)),
+                "program_1000_okn": norm_text(safe_get(r, i_1000)),
+                "preferential_credit": norm_text(safe_get(r, i_pref)),
+                "ownership": norm_text(safe_get(r, i_own)),
+                "auction_form": norm_text(safe_get(r, i_form)) or None,
+                "auction_date": format_date_str(safe_get(r, i_torgi_date)) or None,
+                "auction_status": norm_text(safe_get(r, i_torgi_status)) or None,
+                "start_price_rub": parse_float(safe_get(r, i_start_price)),
+                "final_price_rub": parse_float(safe_get(r, i_final_price)),
+                "investor_role": norm_text(safe_get(r, i_inv_status)) or None,
+            }
+
+    domrf_summary = {
+        "total_objects": n,
+        "columns_total": len(hdr),
+        "by_portal_status": dist_idx(i_status),
+        "by_realization_status": dist_idx(i_real),
+        "by_restoration_status": dist_idx(i_rest_st),
+        "by_category": dist_idx(i_cat),
+        "by_agency": dist_idx(i_agent),
+        "by_program_1000_okn": dist_idx(i_1000),
+        "by_preferential_credit": dist_idx(i_pref),
+        "preferential_credit_objects": pref_credit_objs,
+        "by_auction_form": dist_idx(i_form),
+        "by_auction_status": dist_idx(i_torgi_status),
+        "by_investor_role": dist_idx(i_inv_status),
+        "fields_completeness": {
+            "Общая площадь ОКН": filled_idx(i_area),
+            "Начальная цена торгов": filled_idx(i_start_price),
+            "Итоговая цена торгов": filled_idx(i_final_price),
+            "Дата торгов": filled_idx(i_torgi_date),
+            "Макс. срок разработки ПД (блок Инвестор)": filled_idx(i_inv_pd_due),
+            "Макс. срок восстановления (блок Инвестор)": filled_idx(i_inv_work_due),
+            "Срок разработки ПД (общ. колонка)": filled_idx(i_pd_due),
+            "Срок проведения работ (общ. колонка)": filled_idx(i_work_due),
+        },
+        "utilities": utilities,
+        "final_auction_prices_summary": {
+            "count": len(final_prices_rub_per_sqm_k),
+            "concessional_under_10k_count": len(final_low),
+            "concessional_range_k_rub_sqm": [min(final_low), max(final_low)] if final_low else [],
+            "market_10k_plus_count": len(final_market),
+            "market_range_k_rub_sqm": [min(final_market), max(final_market)] if final_market else [],
+        },
+        "documents_completeness": docs_completeness,
+    }
+    return domrf_summary, pilots_market
+
+
+def write_district_stats(path: Path, items: list[dict], summary: dict, base_by_district: dict[str, int] | None = None) -> list[dict]:
+    rows_out = []
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.writer(fh, delimiter=";")
+        if base_by_district is None:
+            w.writerow(["Район СПб", "Всего неудов", "Доля, %", "Федеральные", "Региональные", "Истор. центр", "Срединный пояс", "Пригород"])
+        else:
+            w.writerow(["Район СПб", "Всего НИР 2", "Всего дек. 2026", "Дельта", "Доля, %", "Федеральные", "Региональные", "Истор. центр", "Срединный пояс", "Пригород"])
+        for dist_name, count in summary["by_district"].items():
+            sub = [x for x in items if x["district"] == dist_name]
+            fed = sum(1 for x in sub if x["category"] == "Федеральный")
+            reg = sum(1 for x in sub if x["category"] == "Региональный")
+            hist = sum(1 for x in sub if x["urban_zone"] == "historic_center")
+            mid = sum(1 for x in sub if x["urban_zone"] == "city_middle")
+            per = sum(1 for x in sub if x["urban_zone"] == "suburb_periphery")
+            pct = round(count * 100.0 / summary["total_objects"], 1)
+            if base_by_district is None:
+                w.writerow([dist_name, count, pct, fed, reg, hist, mid, per])
+            else:
+                b_cnt = base_by_district.get(dist_name, 0)
+                delta = count - b_cnt
+                w.writerow([dist_name, b_cnt, count, delta, pct, fed, reg, hist, mid, per])
+                rows_out.append({
+                    "district": dist_name,
+                    "nir2_count": b_cnt,
+                    "nir3_2026_count": count,
+                    "delta": delta,
+                    "share_pct": pct,
+                })
+    return rows_out
+
+
 def main() -> None:
     RESULTS.mkdir(exist_ok=True)
-    wb = openpyxl.load_workbook(DATASET, read_only=True, data_only=True)
-    neudy_items, neudy_summary = analyze_neudy(wb["Неуды"])
-    domrf_summary = analyze_domrf(wb["Наследие Дом РФ"])
+    wb_base = openpyxl.load_workbook(DATASET, read_only=True, data_only=True)
+    neudy_items, neudy_summary = analyze_neudy(wb_base["Неуды"])
+    domrf_summary = analyze_domrf(wb_base["Наследие Дом РФ"])
 
-    # CSV всех 156 объектов
+    # CSV всех 156 объектов (базовый срез НИР 2)
     with open(RESULTS / "nir3_spb_156_classified.csv", "w", encoding="utf-8-sig", newline="") as fh:
         cols = list(neudy_items[0].keys())
         w = csv.DictWriter(fh, fieldnames=cols, delimiter=";")
         w.writeheader()
         w.writerows(neudy_items)
 
-    # CSV сводки по районам
-    dist_rows = []
-    for dist_name, count in neudy_summary["by_district"].items():
-        sub = [x for x in neudy_items if x["district"] == dist_name]
-        fed = sum(1 for x in sub if x["category"] == "Федеральный")
-        reg = sum(1 for x in sub if x["category"] == "Региональный")
-        hist = sum(1 for x in sub if x["urban_zone"] == "historic_center")
-        mid = sum(1 for x in sub if x["urban_zone"] == "city_middle")
-        per = sum(1 for x in sub if x["urban_zone"] == "suburb_periphery")
-        dist_rows.append([dist_name, count, round(count * 100.0 / neudy_summary["total_objects"], 1), fed, reg, hist, mid, per])
+    write_district_stats(RESULTS / "nir3_spb_district_stats.csv", neudy_items, neudy_summary)
 
-    with open(RESULTS / "nir3_spb_district_stats.csv", "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.writer(fh, delimiter=";")
-        w.writerow(["Район СПб", "Всего неудов", "Доля, %", "Федеральные", "Региональные", "Истор. центр", "Срединный пояс", "Пригород"])
-        w.writerows(dist_rows)
-
-    summary = {
+    summary: dict = {
         "source": "data/raw/dataset.xlsx (листы «Неуды» и «Наследие Дом РФ»)",
         "neudy_156": neudy_summary,
         "domrf_186": domrf_summary,
     }
+
+    print(f"[НИР 2] Неуды: {neudy_summary['total_objects']} объектов, с координатами: {neudy_summary['with_coordinates']}")
+    print("  По зонам:", neudy_summary["by_zone"])
+    print(f"[НИР 2] Наследие Дом РФ: {domrf_summary['total_objects']} объектов")
+
+    # Актуализированный срез НИР 3 (29.12.2026), если локальные файлы присутствуют
+    if KGIOP_2026.exists() and DOMRF_2026.exists():
+        base_by_id = {x["kgiop_id"]: x for x in neudy_items if x["kgiop_id"]}
+        base_ids = set(base_by_id)
+
+        wb_k26 = openpyxl.load_workbook(KGIOP_2026, read_only=True, data_only=True)
+        base_hdr_set = {
+            norm_text(h).lower()
+            for h in next(wb_base["Неуды"].iter_rows(values_only=True))
+            if norm_text(h)
+        }
+        neudy26_items, neudy26_summary = analyze_neudy(
+            wb_k26["Неуды"], base_ids=base_ids, base_headers=base_hdr_set
+        )
+        new_by_id = {x["kgiop_id"]: x for x in neudy26_items if x["kgiop_id"]}
+        new_ids = set(new_by_id)
+
+        # Проверка листа «Переведены в Удовлетворительное»
+        moved_to_sat = []
+        if "Переведены в Удовлетворительное" in wb_k26.sheetnames:
+            srows = list(wb_k26["Переведены в Удовлетворительное"].iter_rows(values_only=True))
+            shdr = [norm_text(h) for h in srows[0]]
+            skid = find_col(shdr, "уникальный номер окн")
+            sname = find_col(shdr, "наименование окн")
+            saddr = find_col(shdr, "адрес нпа")
+            for r in srows[1:]:
+                if r and norm_text(safe_get(r, skid)):
+                    moved_to_sat.append({
+                        "kgiop_id": norm_text(safe_get(r, skid)),
+                        "name": norm_text(safe_get(r, sname)),
+                        "address": norm_text(safe_get(r, saddr)),
+                        "was_in_nir2": norm_text(safe_get(r, skid)) in base_ids,
+                    })
+
+        common_ids = sorted(base_ids & new_ids)
+        added_ids = sorted(new_ids - base_ids)
+        removed_ids = sorted(base_ids - new_ids)
+
+        # Сохранение 173 классифицированных объектов (без ПДн)
+        with open(RESULTS / "nir3_spb_173_classified.csv", "w", encoding="utf-8-sig", newline="") as fh:
+            cols = list(neudy26_items[0].keys())
+            w = csv.DictWriter(fh, fieldnames=cols, delimiter=";")
+            w.writeheader()
+            w.writerows(neudy26_items)
+
+        district_evolution = write_district_stats(
+            RESULTS / "nir3_spb_district_stats_2026.csv",
+            neudy26_items,
+            neudy26_summary,
+            base_by_district=neudy_summary["by_district"],
+        )
+
+        # Мост преемственности НИР 2 → НИР 3
+        bridge_rows = []
+        for kid in common_ids:
+            it = new_by_id[kid]
+            bridge_rows.append({"kgiop_id": kid, "status": "common", "name": it["name"], "district": it["district"], "neud_date": it["neud_date"], "note": "НИР 2 → НИР 3"})
+        for kid in added_ids:
+            it = new_by_id[kid]
+            bridge_rows.append({"kgiop_id": kid, "status": "added_2026", "name": it["name"], "district": it["district"], "neud_date": it["neud_date"], "note": "новый акт авг–дек 2026"})
+        for kid in removed_ids:
+            it = base_by_id[kid]
+            moved_flag = any(m["kgiop_id"] == kid for m in moved_to_sat)
+            bridge_rows.append({
+                "kgiop_id": kid,
+                "status": "removed_2026",
+                "name": it["name"],
+                "district": it["district"],
+                "neud_date": "",
+                "note": "переведён в удовлетворительное" if moved_flag else "выбыл из реестра неудов",
+            })
+
+        with open(RESULTS / "nir3_spb_cohort_bridge.csv", "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=["kgiop_id", "status", "name", "district", "neud_date", "note"], delimiter=";")
+            w.writeheader()
+            w.writerows(bridge_rows)
+
+        cohort_bridge = {
+            "nir2_total": len(base_ids),
+            "nir3_2026_total": len(new_ids),
+            "common_count": len(common_ids),
+            "retention_pct": round(len(common_ids) * 100.0 / len(base_ids), 1),
+            "added_count": len(added_ids),
+            "removed_count": len(removed_ids),
+            "added_ids": added_ids,
+            "removed_objects": [
+                {"kgiop_id": k, "name": base_by_id[k]["name"], "district": base_by_id[k]["district"]}
+                for k in removed_ids
+            ],
+            "moved_to_satisfactory_sheet": moved_to_sat,
+        }
+
+        wb_d26 = openpyxl.load_workbook(DOMRF_2026, read_only=True, data_only=True)
+        domrf26_summary, pilots_market_2026 = analyze_domrf_2026(wb_d26)
+
+        archive_audit = None
+        if ARCHIVE_STATS_PATH.exists():
+            raw_arch = json.loads(ARCHIVE_STATS_PATH.read_text(encoding="utf-8"))
+            archive_audit = {
+                "archive_name": raw_arch["archive_name"],
+                "neudy_folders_total": raw_arch["neudy_folders_total"],
+                "inye_folders_total": raw_arch["inye_folders_total"],
+                "completeness": raw_arch["completeness"],
+            }
+            if "pilots_pdf_text_layer_chars" in raw_arch:
+                archive_audit["pilots_pdf_text_layer_chars"] = raw_arch["pilots_pdf_text_layer_chars"]
+        elif EVOLUTION_JSON.exists():
+            # Не затираем ранее сохранённый внешний аудит при запуске на другой машине
+            prev_evo = json.loads(EVOLUTION_JSON.read_text(encoding="utf-8"))
+            archive_audit = prev_evo.get("archive_audit_2026")
+
+        summary["neudy_173_2026"] = neudy26_summary
+        summary["domrf_198_2026"] = domrf26_summary
+        summary["cohort_bridge"] = cohort_bridge
+        summary["pilots_market_2026"] = pilots_market_2026
+        if archive_audit:
+            summary["archive_audit_2026"] = archive_audit
+
+        # Обезличенная компактная сводка для git и CI (без ПДн!)
+        evolution = {
+            "schema_version": "1.0",
+            "cutoff_nir2": "data/raw/dataset.xlsx (срез НИР 2)",
+            "cutoff_nir3": "2026-12-29 (КГИОП 23.12.2026 + ЛК наследие.дом.рф 29.12.2026)",
+            "kgiop_continuity": cohort_bridge,
+            "kgiop_nir2": {
+                "total": neudy_summary["total_objects"],
+                "columns_total": neudy_summary["columns_total"],
+                "by_category": neudy_summary["by_category"],
+                "by_zone": neudy_summary["by_zone"],
+                "by_metro_distance_bucket": neudy_summary["by_metro_distance_bucket"],
+            },
+            "kgiop_nir3_2026": {
+                "total": neudy26_summary["total_objects"],
+                "columns_total": neudy26_summary["columns_total"],
+                "by_category": neudy26_summary["by_category"],
+                "by_zone": neudy26_summary["by_zone"],
+                "by_metro_distance_bucket": neudy26_summary["by_metro_distance_bucket"],
+                "new_template_columns_audit": neudy26_summary.get("new_template_columns_audit"),
+                "completeness": neudy26_summary["completeness"],
+            },
+            "district_evolution": district_evolution,
+            "domrf_nir2": {
+                "total": domrf_summary["total_objects"],
+                "published": domrf_summary["by_portal_status"].get("Опубликован", 0),
+                "investor_found": domrf_summary["by_realization_status"].get("Инвестор найден", 0),
+                "passport_filled_pct": domrf_summary["completeness"]["Паспорт объекта"]["pct"],
+            },
+            "domrf_nir3_2026": {
+                "total": domrf26_summary["total_objects"],
+                "by_portal_status": domrf26_summary["by_portal_status"],
+                "by_realization_status": domrf26_summary["by_realization_status"],
+                "by_restoration_status": domrf26_summary["by_restoration_status"],
+                "by_program_1000_okn": domrf26_summary["by_program_1000_okn"],
+                "by_preferential_credit": domrf26_summary["by_preferential_credit"],
+                "preferential_credit_objects": domrf26_summary["preferential_credit_objects"],
+                "fields_completeness": domrf26_summary["fields_completeness"],
+                "documents_completeness": domrf26_summary["documents_completeness"],
+                "final_auction_prices_summary": domrf26_summary["final_auction_prices_summary"],
+            },
+            "pilots_market_2026": pilots_market_2026,
+            "archive_audit_2026": archive_audit,
+        }
+        EVOLUTION_JSON.parent.mkdir(parents=True, exist_ok=True)
+        EVOLUTION_JSON.write_text(json.dumps(evolution, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        print(f"\n[НИР 3 / дек. 2026] КГИОП Неуды: {neudy26_summary['total_objects']} (общих {len(common_ids)}, +{len(added_ids)}, -{len(removed_ids)})")
+        print("  По зонам 2026:", neudy26_summary["by_zone"])
+        print("  Дистанция до метро 2026:", neudy26_summary["by_metro_distance_bucket"])
+        print("  Новые пустые колонки:", neudy26_summary.get("new_template_columns_audit"))
+        print(f"[НИР 3 / дек. 2026] Наследие Дом РФ: {domrf26_summary['total_objects']} объектов")
+        print("  Статус публикации:", domrf26_summary["by_portal_status"])
+        print("  Статус реализации:", domrf26_summary["by_realization_status"])
+        print("  Льготное кредитование:", domrf26_summary["by_preferential_credit"])
+        print(f"  Сводка сохранена: {EVOLUTION_JSON.relative_to(ROOT)}")
+
     (RESULTS / "nir3_spb_portfolio_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"Неуды: {neudy_summary['total_objects']} объектов, с координатами: {neudy_summary['with_coordinates']}")
-    print("По зонам:", neudy_summary["by_zone"])
-    print("Топ-8 районов:", list(neudy_summary["by_district"].items())[:8])
-    print("Дистанция до метро:", neudy_summary["by_metro_distance_bucket"])
-    print(f"Наследие Дом РФ: {domrf_summary['total_objects']} объектов")
-    for k in ["Акт неуд", "Акт тех состояния", "Предмет Охраны", "Охр. Обязат.", "Паспорт объекта", "Общая площадь ОКН"]:
-        v = domrf_summary["completeness"][k]
-        print(f"  {k}: {v['filled']}/{v['total']} ({v['pct']}%)")
 
 
 if __name__ == "__main__":

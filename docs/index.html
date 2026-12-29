@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Оценка ИИП ОКН — прототип аналитической вкладки (НИР 3, ИДУ ИТМО)</title>
+    <meta
+      name="description"
+      content="Исследовательский прототип сценарного модуля оценки инвестиционной привлекательности объектов культурного наследия Санкт-Петербурга, требующих проведения работ по сохранению (НИР 3, ИДУ Университета ИТМО)."
+    />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1b28'/%3E%3Cpath d='M6 25h20M8 25V13l8-6 8 6v12M13 25v-7h6v7' fill='none' stroke='%23d3f090' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="assets/vendor/leaflet.css" />
+    <link rel="stylesheet" href="pages.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#view=investor" aria-label="На главную стенда ИИП ОКН">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21h18" />
+              <path d="M5 21V9l7-5 7 5v12" />
+              <path d="M9 21v-7h6v7" />
+              <path d="M9 10h6" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>ИИП ОКН</strong>
+            <span>НИР 3 · ИДУ ИТМО</span>
+          </span>
+        </a>
+
+        <nav class="mode-switch" role="tablist" aria-label="Режим отображения">
+          <button
+            type="button"
+            class="mode-btn is-active"
+            role="tab"
+            id="tabInvestor"
+            aria-selected="true"
+            data-view="investor"
+          >
+            Витрина инвестора
+          </button>
+          <button
+            type="button"
+            class="mode-btn"
+            role="tab"
+            id="tabAnalytics"
+            aria-selected="false"
+            data-view="analytics"
+          >
+            Аналитика и карта СПб
+          </button>
+        </nav>
+
+        <div class="header-meta">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Срез 29.12.2026 · v2.2</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="disclaimer-strip">
+      <div class="container disclaimer-inner">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="16" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+        <p>
+          Исследовательский прототип расширения карточки объекта для витрин вовлечения ОКН.
+          Расчёты выполнены на открытых данных Санкт-Петербурга; стенд не является официальным ресурсом АО «ДОМ.РФ».
+        </p>
+      </div>
+    </div>
+
+    <main class="container main-content">
+      <!-- РЕЖИМ 1: ВИТРИНА ИНВЕСТОРА -->
+      <section id="viewInvestor" class="view-panel" role="tabpanel" aria-labelledby="tabInvestor">
+        <div class="page-intro">
+          <div>
+            <h1>Оценка привлекательности памятников под сценарий приспособления</h1>
+            <p class="lead">
+              Выберите цель проекта — витрина пересчитает пригодность, вилку реставрации,
+              налоговый режим и условия льготного финансирования для четырёх пилотных ОКН Санкт-Петербурга.
+            </p>
+          </div>
+          <div class="macro-chips" id="macroChips" aria-label="Параметры расчёта v2.2"></div>
+        </div>
+
+        <section class="scenario-picker-block" aria-labelledby="scenarioPickerTitle">
+          <div class="block-head">
+            <h2 id="scenarioPickerTitle">Цель приспособления</h2>
+            <p class="muted" id="scenarioMotiveHint"></p>
+          </div>
+          <div class="pill-row" id="scenarioPills" role="group" aria-label="Выбор сценария приспособления"></div>
+        </section>
+
+        <section class="pilot-strip-block" aria-labelledby="pilotStripTitle">
+          <div class="block-head">
+            <h2 id="pilotStripTitle">Пилотные объекты Санкт-Петербурга</h2>
+            <span class="muted" id="pilotRankCaption">Отсортированы по баллу пригодности (0–100)</span>
+          </div>
+          <div class="pilot-grid" id="pilotGrid"></div>
+        </section>
+
+        <section class="object-workspace" id="objectWorkspace" aria-live="polite"></section>
+
+        <section class="compare-block" aria-labelledby="compareTitle">
+          <div class="block-head">
+            <h2 id="compareTitle">Что добавляет предлагаемая вкладка к текущей карточке портала</h2>
+            <p class="muted">
+              Сопоставление полей выгрузки ЛК наследие.дом.рф от 29.12.2026 (n = 198) с модулем НИР 3.
+            </p>
+          </div>
+          <div class="compare-grid" id="portalCompare"></div>
+        </section>
+
+        <section class="table-block" aria-labelledby="scenarioTableTitle">
+          <div class="block-head">
+            <h2 id="scenarioTableTitle">Сравнение всех 8 сценариев для выбранного объекта</h2>
+            <p class="muted">Нажмите на строку, чтобы открыть подробную декомпозицию этого сценария. Заголовки столбцов сортируют таблицу.</p>
+          </div>
+          <div class="table-scroll" id="scenarioTableWrap"></div>
+        </section>
+      </section>
+
+      <!-- РЕЖИМ 2: АНАЛИТИКА И КАРТА СПБ -->
+      <section id="viewAnalytics" class="view-panel" role="tabpanel" aria-labelledby="tabAnalytics" hidden>
+        <div class="page-intro">
+          <div>
+            <h1>Портфель ОКН Санкт-Петербурга и проверка модели v2.2</h1>
+            <p class="lead">
+              Два преемственных среза реестра КГИОП (156 → 173 неудов, 99,4% совпадения) и витрины наследие.дом.рф
+              (186 → 198), точные полигоны 18 районов OSM, калибровка смет и стресс-тест 108 сценариев.
+            </p>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="analyticsKpis"></div>
+
+        <section class="panel-card map-section" aria-labelledby="mapTitle">
+          <div class="block-head map-head">
+            <div>
+              <h2 id="mapTitle">Пространственное распределение 173 ОКН и маршруты OSM</h2>
+              <p class="muted">Подложка Esri World Light Gray Base; при отсутствии сети сохраняется автономная схема точек.</p>
+            </div>
+            <div class="map-controls">
+              <div class="segmented" id="cohortFilter" role="group" aria-label="Фильтр среза">
+                <button type="button" class="seg-btn is-active" data-cohort="all">Все (173)</button>
+                <button type="button" class="seg-btn" data-cohort="common">НИР 2 → 3 (155)</button>
+                <button type="button" class="seg-btn" data-cohort="new">Новые 2026 (+18)</button>
+              </div>
+              <select id="zoneFilter" class="select-control" aria-label="Фильтр по городской зоне">
+                <option value="all">Все зоны СПб</option>
+                <option value="historic_center">Исторический центр (17)</option>
+                <option value="city_middle">Срединный пояс (37)</option>
+                <option value="suburb_periphery">Пригород и периферия (119)</option>
+              </select>
+              <label class="toggle-control">
+                <input type="checkbox" id="routesToggle" checked />
+                <span>Маршруты OSM до метро</span>
+              </label>
+            </div>
+          </div>
+          <div id="spbMap" class="spb-map" role="region" aria-label="Интерактивная карта ОКН Санкт-Петербурга"></div>
+          <div class="map-legend">
+            <span><i class="swatch" style="background:#c0392b"></i>Исторический центр</span>
+            <span><i class="swatch" style="background:#c97a10"></i>Срединный пояс</span>
+            <span><i class="swatch" style="background:#2b6cb0"></i>Пригород и периферия</span>
+            <span><i class="swatch swatch-new"></i>Новые акты авг–дек 2026</span>
+            <span><i class="swatch swatch-pilot"></i>Пилот НИР 3 (клик открывает карточку)</span>
+          </div>
+        </section>
+
+        <div class="two-col-grid">
+          <section class="panel-card" aria-labelledby="districtsTitle">
+            <div class="block-head">
+              <h2 id="districtsTitle">Топ-10 районов СПб (точные полигоны OSM)</h2>
+              <p class="muted">Сверка с MapInfo КГИОП: 131/132 напрямую, форт № 3506 — по адресу. Прирост Центрального (+9): Апраксин двор, Мариинский рынок, Литейный, 62.</p>
+            </div>
+            <div id="districtChart" class="hbar-chart"></div>
+          </section>
+
+          <section class="panel-card" aria-labelledby="gapsTitle">
+            <div class="block-head">
+              <h2 id="gapsTitle">Полнота данных и разрывы витрины (n = 198 / 173)</h2>
+              <p class="muted">«Бумажные» паспорта заполнены, но проектных предложений, БТИ и рыночных параметров из 54 новых колонок КГИОП в реестрах нет.</p>
+            </div>
+            <div id="completenessChart" class="hbar-chart"></div>
+          </section>
+        </div>
+
+        <div class="two-col-grid">
+          <section class="panel-card" aria-labelledby="thresholdTitle">
+            <div class="block-head">
+              <h2 id="thresholdTitle">Порог допуска к льготе по ст. 50.1 73-ФЗ (объект 1574)</h2>
+              <p class="muted">Бутик-отель 2★+, ставка 6% → 18%. При 2 критериях льгота появляется только при включении в перечень МВРГ.</p>
+            </div>
+            <div id="thresholdChart"></div>
+          </section>
+
+          <section class="panel-card" aria-labelledby="procurementTitle">
+            <div class="block-head">
+              <h2 id="procurementTitle">Калибровка смет реставрации СПб (n = 12)</h2>
+              <p class="muted">Реальные проекты 2020–2026 гг. в ценах ноября 2026 г. (ИПЦ Росстата и ЦБ 7,29%). Расчёт 4 пилотов v2.2 попадает внутрь IQR.</p>
+            </div>
+            <div id="procurementChart"></div>
+          </section>
+        </div>
+
+        <section class="panel-card" aria-labelledby="sensitivityTitle">
+          <div class="block-head sens-head">
+            <div>
+              <h2 id="sensitivityTitle">Стресс-тест устойчивости NPV с TV (108 кейсов)</h2>
+              <p class="muted">Выберите срез параметров — таблица покажет NPV, IRR и окупаемость для всех четырёх пилотов.</p>
+            </div>
+            <div class="sens-controls">
+              <label class="field-label">
+                <span>База СМР</span>
+                <select id="sensCost" class="select-control">
+                  <option value="90">90 тыс. ₽/м² (Q1)</option>
+                  <option value="110" selected>110 тыс. ₽/м² (медиана)</option>
+                  <option value="150">150 тыс. ₽/м² (Q3)</option>
+                </select>
+              </label>
+              <label class="field-label">
+                <span>Дисконт</span>
+                <select id="sensDisc" class="select-control">
+                  <option value="16">16%</option>
+                  <option value="20" selected>20% (база v2.2)</option>
+                  <option value="24">24%</option>
+                </select>
+              </label>
+              <label class="field-label">
+                <span>Доля кредита</span>
+                <select id="sensShare" class="select-control">
+                  <option value="0.5">50%</option>
+                  <option value="0.7" selected>70% (база)</option>
+                  <option value="0.8">80%</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="table-scroll" id="sensitivityTable"></div>
+        </section>
+
+        <section class="panel-card" aria-labelledby="urbanomyTitle">
+          <div class="block-head">
+            <h2 id="urbanomyTitle">Сверка с неагентной библиотекой Urbanomy (ИДУ ИТМО)</h2>
+            <p class="muted">Сравнение на одинаковой бездолговой базе (unlevered). Расхождение 4,5–15,4% объясняется индексацией 4%/год, налогами РФ/СПб (0% для фед. ОКН 2110 и порог 500 м² для 1574) и переносом убытков по ст. 283 НК РФ. Рабочие места — верхняя оценка по офисной норме 18 м²/чел.</p>
+          </div>
+          <div class="table-scroll" id="urbanomyTable"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>НИР 3 · ИДУ Университета ИТМО (07.04.04 «Градостроительство»)</strong>
+          <p class="muted">
+            «Апробация алгоритма интегральной оценки инвестиционной привлекательности объектов культурного наследия, требующих проведения работ по сохранению».
+            Все расчёты воспроизводятся из открытого кода; персональные данные правообладателей и инвесторов исключены.
+          </p>
+        </div>
+        <div class="footer-links">
+          <a href="photo-sources.md">Источники фото</a>
+          <a href="https://github.com/mfthesun/okn-investment-index" target="_blank" rel="noopener noreferrer">Репозиторий на GitHub</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/vendor/leaflet.js"></script>
+    <script src="data/nir3_site_data.js"></script>
+    <script src="pages.js"></script>
+  </body>
+</html>

@@ -104,6 +104,15 @@ python app.py
 
 Saved interactive runs are stored under `results/runs/`.
 
+7. **Interactive GitHub Pages showcase (НИР 3 prototype):**
+
+A self-contained static prototype of the scenario-based ИИП ОКН tab (`docs/index.html`, deployable via `.github/workflows/pages.yml` to `https://mfthesun.github.io/okn-investment-index/`) demonstrates all 4 pilot objects, 8 adaptation scenarios, portal field-gap comparison, the 173-object SPb Leaflet map with OSM walking routes, restoration cost calibration (`n = 12`), the 108-case sensitivity stress test, and the `Urbanomy` cross-check. Regenerate and validate its anonymized data bundle with:
+
+```bash
+python scripts/build_pages.py
+python scripts/build_pages.py --check
+```
+
 ## Testing
 
 Run the full test suite with:

@@ -1,0 +1,650 @@
+{
+  "schema_version": "1.0",
+  "cutoff_nir2": "data/raw/dataset.xlsx (срез НИР 2)",
+  "cutoff_nir3": "2026-12-29 (КГИОП 23.12.2026 + ЛК наследие.дом.рф 29.12.2026)",
+  "kgiop_continuity": {
+    "nir2_total": 156,
+    "nir3_2026_total": 173,
+    "common_count": 155,
+    "retention_pct": 99.4,
+    "added_count": 18,
+    "removed_count": 1,
+    "added_ids": [
+      "11047",
+      "11199",
+      "11200",
+      "11206",
+      "11207",
+      "11214",
+      "11226",
+      "11244",
+      "11249",
+      "2106",
+      "2107",
+      "2148",
+      "3167",
+      "5082",
+      "6397",
+      "6844",
+      "7892",
+      "8777"
+    ],
+    "removed_objects": [
+      {
+        "kgiop_id": "1741",
+        "name": "Особняк Э.Э.Бремме",
+        "district": "Василеостровский"
+      }
+    ],
+    "moved_to_satisfactory_sheet": [
+      {
+        "kgiop_id": "1437",
+        "name": "Дом Брюллова А.П. (Сюзора П.Ю.)",
+        "address": "Съездовская линия, 21; Тучков пер., 16",
+        "was_in_nir2": false
+      },
+      {
+        "kgiop_id": "1741",
+        "name": "Особняк Э.Э.Бремме",
+        "address": "12-я линия В.О., д. 41, корпус 1, литера Ж",
+        "was_in_nir2": true
+      }
+    ]
+  },
+  "kgiop_nir2": {
+    "total": 156,
+    "columns_total": 52,
+    "by_category": {
+      "Региональный": 110,
+      "Федеральный": 46
+    },
+    "by_zone": {
+      "suburb_periphery": 113,
+      "city_middle": 35,
+      "historic_center": 8
+    },
+    "by_metro_distance_bucket": {
+      "≤ 0,8 км (~10 мин)": 29,
+      "0,8–1,5 км (~10–20 мин)": 14,
+      "> 3,0 км (вне пешей зоны)": 111,
+      "1,5–3,0 км (~20–40 мин)": 2
+    }
+  },
+  "kgiop_nir3_2026": {
+    "total": 173,
+    "columns_total": 106,
+    "by_category": {
+      "Региональный": 126,
+      "Федеральный": 47
+    },
+    "by_zone": {
+      "suburb_periphery": 119,
+      "city_middle": 37,
+      "historic_center": 17
+    },
+    "by_metro_distance_bucket": {
+      "≤ 0,8 км (~10 мин)": 39,
+      "0,8–1,5 км (~10–20 мин)": 14,
+      "> 3,0 км (вне пешей зоны)": 118,
+      "1,5–3,0 км (~20–40 мин)": 2
+    },
+    "new_template_columns_audit": {
+      "checked": 54,
+      "completely_empty": 54,
+      "fill_rate_pct": 0.0
+    },
+    "completeness": {
+      "Координаты": {
+        "filled": 173,
+        "total": 173,
+        "pct": 100.0
+      },
+      "Акт тех. состояния (дата)": {
+        "filled": 146,
+        "total": 173,
+        "pct": 84.4
+      },
+      "Акт отнесения к неуд. (дата)": {
+        "filled": 168,
+        "total": 173,
+        "pct": 97.1
+      },
+      "Предмет охраны": {
+        "filled": 173,
+        "total": 173,
+        "pct": 100.0
+      },
+      "Границы территории": {
+        "filled": 173,
+        "total": 173,
+        "pct": 100.0
+      },
+      "Охранное обязательство": {
+        "filled": 173,
+        "total": 173,
+        "pct": 100.0
+      },
+      "Вид собственности": {
+        "filled": 157,
+        "total": 173,
+        "pct": 90.8
+      },
+      "Площадь здания (ЕГРН)": {
+        "filled": 159,
+        "total": 173,
+        "pct": 91.9
+      },
+      "Кадастровая стоимость здания": {
+        "filled": 159,
+        "total": 173,
+        "pct": 91.9
+      },
+      "Площадь ЗУ (ЕГРН)": {
+        "filled": 126,
+        "total": 173,
+        "pct": 72.8
+      },
+      "Кадастровая стоимость ЗУ": {
+        "filled": 126,
+        "total": 173,
+        "pct": 72.8
+      },
+      "ВРИ ЗУ": {
+        "filled": 126,
+        "total": 173,
+        "pct": 72.8
+      }
+    }
+  },
+  "district_evolution": [
+    {
+      "district": "Петродворцовый",
+      "nir2_count": 35,
+      "nir3_2026_count": 36,
+      "delta": 1,
+      "share_pct": 20.8
+    },
+    {
+      "district": "Пушкинский",
+      "nir2_count": 25,
+      "nir3_2026_count": 26,
+      "delta": 1,
+      "share_pct": 15.0
+    },
+    {
+      "district": "Кронштадтский",
+      "nir2_count": 18,
+      "nir3_2026_count": 18,
+      "delta": 0,
+      "share_pct": 10.4
+    },
+    {
+      "district": "Выборгский",
+      "nir2_count": 10,
+      "nir3_2026_count": 14,
+      "delta": 4,
+      "share_pct": 8.1
+    },
+    {
+      "district": "Курортный",
+      "nir2_count": 14,
+      "nir3_2026_count": 14,
+      "delta": 0,
+      "share_pct": 8.1
+    },
+    {
+      "district": "Калининский",
+      "nir2_count": 14,
+      "nir3_2026_count": 14,
+      "delta": 0,
+      "share_pct": 8.1
+    },
+    {
+      "district": "Центральный",
+      "nir2_count": 4,
+      "nir3_2026_count": 13,
+      "delta": 9,
+      "share_pct": 7.5
+    },
+    {
+      "district": "Красносельский",
+      "nir2_count": 11,
+      "nir3_2026_count": 12,
+      "delta": 1,
+      "share_pct": 6.9
+    },
+    {
+      "district": "Василеостровский",
+      "nir2_count": 9,
+      "nir3_2026_count": 8,
+      "delta": -1,
+      "share_pct": 4.6
+    },
+    {
+      "district": "Петроградский",
+      "nir2_count": 5,
+      "nir3_2026_count": 6,
+      "delta": 1,
+      "share_pct": 3.5
+    },
+    {
+      "district": "Приморский",
+      "nir2_count": 2,
+      "nir3_2026_count": 3,
+      "delta": 1,
+      "share_pct": 1.7
+    },
+    {
+      "district": "Адмиралтейский",
+      "nir2_count": 2,
+      "nir3_2026_count": 2,
+      "delta": 0,
+      "share_pct": 1.2
+    },
+    {
+      "district": "Кировский",
+      "nir2_count": 2,
+      "nir3_2026_count": 2,
+      "delta": 0,
+      "share_pct": 1.2
+    },
+    {
+      "district": "Невский",
+      "nir2_count": 2,
+      "nir3_2026_count": 2,
+      "delta": 0,
+      "share_pct": 1.2
+    },
+    {
+      "district": "Красногвардейский",
+      "nir2_count": 1,
+      "nir3_2026_count": 1,
+      "delta": 0,
+      "share_pct": 0.6
+    },
+    {
+      "district": "Московский",
+      "nir2_count": 1,
+      "nir3_2026_count": 1,
+      "delta": 0,
+      "share_pct": 0.6
+    },
+    {
+      "district": "Фрунзенский",
+      "nir2_count": 1,
+      "nir3_2026_count": 1,
+      "delta": 0,
+      "share_pct": 0.6
+    }
+  ],
+  "domrf_nir2": {
+    "total": 186,
+    "published": 91,
+    "investor_found": 44,
+    "passport_filled_pct": 43.0
+  },
+  "domrf_nir3_2026": {
+    "total": 198,
+    "by_portal_status": {
+      "Опубликован": 131,
+      "Черновик": 47,
+      "Снят с публикации": 20
+    },
+    "by_realization_status": {
+      "Инвестор найден": 92,
+      "Решение отсутствует": 60,
+      "Конкурс объявлен": 24,
+      "Подготовка к торгам": 18,
+      "Восстановлен": 4
+    },
+    "by_restoration_status": {
+      "Размещение объекта на платформе": 58,
+      "Разработка проектной документации": 34,
+      "Инвестор найден": 33,
+      "Проведение торгов": 26,
+      "Идёт восстановление": 18,
+      "Подготовка к торгам": 18,
+      "Получение разрешительной документации": 7,
+      "Объект восстановлен": 4
+    },
+    "by_program_1000_okn": {
+      "Нет": 140,
+      "Да": 58
+    },
+    "by_preferential_credit": {
+      "Нет": 196,
+      "Да": 2
+    },
+    "preferential_credit_objects": [
+      {
+        "domrf_id": "1429",
+        "egrokn": "781610411060016",
+        "name": "Дача XIX в.",
+        "area_sqm": 802.1,
+        "program_1000_okn": "Да",
+        "restoration_status": "Идёт восстановление"
+      },
+      {
+        "domrf_id": "4657",
+        "egrokn": "781710972690005",
+        "name": "Мытный двор",
+        "area_sqm": 7779.2,
+        "program_1000_okn": "Да",
+        "restoration_status": "Идёт восстановление"
+      }
+    ],
+    "fields_completeness": {
+      "Общая площадь ОКН": {
+        "filled": 175,
+        "total": 198,
+        "pct": 88.4
+      },
+      "Начальная цена торгов": {
+        "filled": 97,
+        "total": 198,
+        "pct": 49.0
+      },
+      "Итоговая цена торгов": {
+        "filled": 18,
+        "total": 198,
+        "pct": 9.1
+      },
+      "Дата торгов": {
+        "filled": 97,
+        "total": 198,
+        "pct": 49.0
+      },
+      "Макс. срок разработки ПД (блок Инвестор)": {
+        "filled": 96,
+        "total": 198,
+        "pct": 48.5
+      },
+      "Макс. срок восстановления (блок Инвестор)": {
+        "filled": 96,
+        "total": 198,
+        "pct": 48.5
+      },
+      "Срок разработки ПД (общ. колонка)": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Срок проведения работ (общ. колонка)": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      }
+    },
+    "documents_completeness": {
+      "Предмет охраны": {
+        "filled": 191,
+        "total": 198,
+        "pct": 96.5
+      },
+      "Акт технического состояния": {
+        "filled": 185,
+        "total": 198,
+        "pct": 93.4
+      },
+      "Утверждение границ территории": {
+        "filled": 196,
+        "total": 198,
+        "pct": 99.0
+      },
+      "Предложение по современному использованию": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Паспорт объекта": {
+        "filled": 173,
+        "total": 198,
+        "pct": 87.4
+      },
+      "Охранное обязательство": {
+        "filled": 183,
+        "total": 198,
+        "pct": 92.4
+      },
+      "Решение о неудовлетворительном состоянии": {
+        "filled": 166,
+        "total": 198,
+        "pct": 83.8
+      },
+      "Технический план БТИ": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Дополнительная информация об ОКН": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Задание на проведение работ по сохранению ОКН": {
+        "filled": 63,
+        "total": 198,
+        "pct": 31.8
+      },
+      "Разрешения на проведение работ по сохранению ОКН": {
+        "filled": 38,
+        "total": 198,
+        "pct": 19.2
+      },
+      "Заключения ГИКЭ": {
+        "filled": 26,
+        "total": 198,
+        "pct": 13.1
+      },
+      "Заключения государственной экспертизы": {
+        "filled": 2,
+        "total": 198,
+        "pct": 1.0
+      },
+      "Согласование органом охраны проектной документации": {
+        "filled": 26,
+        "total": 198,
+        "pct": 13.1
+      },
+      "Выдача органом охраны разрешения на проведение работ по ОКН": {
+        "filled": 23,
+        "total": 198,
+        "pct": 11.6
+      },
+      "Разрешение на строительство": {
+        "filled": 1,
+        "total": 198,
+        "pct": 0.5
+      },
+      "Утверждение отчетной документации": {
+        "filled": 4,
+        "total": 198,
+        "pct": 2.0
+      },
+      "Акт приемки выполненных работ по сохранению ОКН": {
+        "filled": 4,
+        "total": 198,
+        "pct": 2.0
+      },
+      "Разрешение на ввод в эксплуатацию": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Подтверждающее письмо органа охраны": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      },
+      "Решение об отмене решения о неуде": {
+        "filled": 0,
+        "total": 198,
+        "pct": 0.0
+      }
+    },
+    "final_auction_prices_summary": {
+      "count": 18,
+      "concessional_under_10k_count": 10,
+      "concessional_range_k_rub_sqm": [
+        0.0,
+        6.94
+      ],
+      "market_10k_plus_count": 8,
+      "market_range_k_rub_sqm": [
+        42.81,
+        146.32
+      ]
+    }
+  },
+  "pilots_market_2026": {
+    "490": {
+      "kgiop_id": "490",
+      "domrf_id": "4527",
+      "egrokn": "791410028760005",
+      "name": "Дом Ф.Н. Челищева (М.В. Кольбе)",
+      "portal_status": "Опубликован",
+      "realization_status": "Решение отсутствует",
+      "restoration_status": "Размещение объекта на платформе",
+      "in_domrf_agency": "Нет",
+      "program_1000_okn": "Нет",
+      "preferential_credit": "Нет",
+      "ownership": "Федеральная",
+      "auction_form": null,
+      "auction_date": null,
+      "auction_status": null,
+      "start_price_rub": null,
+      "final_price_rub": null,
+      "investor_role": null
+    },
+    "2110": {
+      "kgiop_id": "2110",
+      "domrf_id": "1513",
+      "egrokn": "781711006530016",
+      "name": "Дача Фаберже",
+      "portal_status": "Опубликован",
+      "realization_status": "Инвестор найден",
+      "restoration_status": "Разработка проектной документации",
+      "in_domrf_agency": "Да",
+      "program_1000_okn": "Да",
+      "preferential_credit": "Нет",
+      "ownership": "Частная",
+      "auction_form": "Электронный конкурс",
+      "auction_date": "19.06.2026",
+      "auction_status": "Состоялся",
+      "start_price_rub": 46880000.0,
+      "final_price_rub": null,
+      "investor_role": "Собственник ОКН"
+    },
+    "2200": {
+      "kgiop_id": "2200",
+      "domrf_id": "1809",
+      "egrokn": "782011329160125",
+      "name": "Здание детского сада",
+      "portal_status": "Снят с публикации",
+      "realization_status": "Инвестор найден",
+      "restoration_status": "Разработка проектной документации",
+      "in_domrf_agency": "Нет",
+      "program_1000_okn": "Нет",
+      "preferential_credit": "Нет",
+      "ownership": "Частная",
+      "auction_form": "Электронный аукцион",
+      "auction_date": "03.10.2025",
+      "auction_status": "Состоялся",
+      "start_price_rub": 179468.69,
+      "final_price_rub": null,
+      "investor_role": "Арендатор ОКН"
+    },
+    "1574": {
+      "kgiop_id": "1574",
+      "domrf_id": "1889",
+      "egrokn": "781410071140005",
+      "name": "Особняк Г.К.Мессонье",
+      "portal_status": "Снят с публикации",
+      "realization_status": "Инвестор найден",
+      "restoration_status": "Получение разрешительной документации",
+      "in_domrf_agency": "Нет",
+      "program_1000_okn": "Нет",
+      "preferential_credit": "Нет",
+      "ownership": "Субъект РФ",
+      "auction_form": "Электронный аукцион",
+      "auction_date": "02.10.2025",
+      "auction_status": "Состоялся",
+      "start_price_rub": 110000.0,
+      "final_price_rub": null,
+      "investor_role": "Арендатор ОКН"
+    }
+  },
+  "archive_audit_2026": {
+    "archive_name": "ОКН в неуд состоянии.zip",
+    "neudy_folders_total": 177,
+    "inye_folders_total": 29,
+    "completeness": {
+      "akt_neud": {
+        "label": "Акт об отнесении к неуд. состоянию",
+        "present": 148,
+        "total": 177,
+        "pct": 83.6
+      },
+      "ats": {
+        "label": "Акт технического состояния (АТС)",
+        "present": 159,
+        "total": 177,
+        "pct": 89.8
+      },
+      "po": {
+        "label": "Предмет охраны (ПО)",
+        "present": 158,
+        "total": 177,
+        "pct": 89.3
+      },
+      "oo": {
+        "label": "Охранное обязательство (ОО)",
+        "present": 152,
+        "total": 177,
+        "pct": 85.9
+      },
+      "pg": {
+        "label": "План границ территории (ПГ)",
+        "present": 162,
+        "total": 177,
+        "pct": 91.5
+      },
+      "passport": {
+        "label": "Паспорт объекта",
+        "present": 97,
+        "total": 177,
+        "pct": 54.8
+      },
+      "hist_spravka": {
+        "label": "Историческая справка",
+        "present": 140,
+        "total": 177,
+        "pct": 79.1
+      },
+      "photo": {
+        "label": "Фотофиксация",
+        "present": 171,
+        "total": 177,
+        "pct": 96.6
+      },
+      "roadmap_any": {
+        "label": "Документы дорожной карты (любые)",
+        "present": 133,
+        "total": 177,
+        "pct": 75.1
+      },
+      "roadmap_design": {
+        "label": "Дорожная карта: 1. Проектная док.",
+        "present": 126,
+        "total": 177,
+        "pct": 71.2
+      },
+      "roadmap_permits": {
+        "label": "Дорожная карта: 2. Разрешительная док.",
+        "present": 68,
+        "total": 177,
+        "pct": 38.4
+      }
+    }
+  }
+}

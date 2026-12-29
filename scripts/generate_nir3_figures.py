@@ -161,19 +161,32 @@ def read_csv_semicolon(path: Path) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# FIG 1: Карта пространственного распределения 156 неудов СПб + топ-8 районов
+# FIG 1: Карта пространственного распределения неудов СПб (НИР 2 → дек. 2026) + топ-10 районов
 # ---------------------------------------------------------------------------
 def make_fig01() -> Path:
-    items = read_csv_semicolon(RESULTS / "nir3_spb_156_classified.csv")
-    dist_rows = read_csv_semicolon(RESULTS / "nir3_spb_district_stats.csv")
+    p173 = RESULTS / "nir3_spb_173_classified.csv"
+    d26 = RESULTS / "nir3_spb_district_stats_2026.csv"
+    use_2026 = p173.exists() and d26.exists()
 
-    fig = plt.figure(figsize=(12.2, 6.2))
-    gs = GridSpec(1, 2, width_ratios=[1.85, 1.0], wspace=0.14)
+    items = read_csv_semicolon(p173 if use_2026 else (RESULTS / "nir3_spb_156_classified.csv"))
+    dist_rows = read_csv_semicolon(d26 if use_2026 else (RESULTS / "nir3_spb_district_stats.csv"))
+    n_total = len(items)
+
+    z_counts = {
+        "historic_center": sum(1 for r in items if r["urban_zone"] == "historic_center"),
+        "city_middle": sum(1 for r in items if r["urban_zone"] == "city_middle"),
+        "suburb_periphery": sum(1 for r in items if r["urban_zone"] == "suburb_periphery"),
+    }
+    metro_far = sum(1 for r in items if r.get("metro_straight_km") not in (None, "") and float(r["metro_straight_km"]) > 3.0)
+    added_pts = [r for r in items if "новый" in r.get("cohort", "")] if use_2026 else []
+
+    fig = plt.figure(figsize=(12.4, 6.3))
+    gs = GridSpec(1, 2, width_ratios=[1.82, 1.05], wspace=0.14)
     ax_map = fig.add_subplot(gs[0])
     ax_bar = fig.add_subplot(gs[1])
 
-    lat_min, lat_max = 59.68, 60.22
-    lon_min, lon_max = 29.55, 30.65
+    lat_min, lat_max = 59.66, 60.22
+    lon_min, lon_max = 29.55, 30.72
     img, ext = fetch_basemap(lat_min, lon_min, lat_max, lon_max, zoom=10, provider="esri_lightgray")
     xmin, ymin = lonlat_to_merc(lon_min, lat_min)
     xmax, ymax = lonlat_to_merc(lon_max, lat_max)
@@ -182,33 +195,48 @@ def make_fig01() -> Path:
     ax_map.set_ylim(ymin, ymax)
 
     zone_meta = {
-        "historic_center": ("Исторический центр (n = 23)", CORAL, "o"),
-        "city_middle": ("Срединный пояс (n = 20)", AMBER, "s"),
-        "suburb_periphery": ("Пригороды и периферия (n = 113)", BLUE, "^"),
+        "historic_center": (f"Исторический центр (n = {z_counts['historic_center']})", CORAL, "o"),
+        "city_middle": (f"Срединный пояс (n = {z_counts['city_middle']})", AMBER, "s"),
+        "suburb_periphery": (f"Пригороды и периферия (n = {z_counts['suburb_periphery']})", BLUE, "^"),
     }
     for zkey, (zlabel, zcolor, zmarker) in zone_meta.items():
-        pts = [lonlat_to_merc(float(r["lon"]), float(r["lat"])) for r in items if r["urban_zone"] == zkey and r["is_pilot"] != "да"]
+        pts = [
+            lonlat_to_merc(float(r["lon"]), float(r["lat"]))
+            for r in items
+            if r["urban_zone"] == zkey and r["is_pilot"] != "да" and "новый" not in r.get("cohort", "")
+        ]
         if pts:
             xs, ys = zip(*pts)
             ax_map.scatter(xs, ys, s=36, c=zcolor, marker=zmarker, alpha=0.82, edgecolor="white", linewidth=0.6, label=zlabel, zorder=4)
 
-    # Пилоты — крупные звёзды с аккуратными выносками
+    # +18 новых объектов авг–дек 2026 (отдельный контрастный маркер с тёмной обводкой)
+    if added_pts:
+        apts = [lonlat_to_merc(float(r["lon"]), float(r["lat"])) for r in added_pts if r["is_pilot"] != "да"]
+        if apts:
+            axs, ays = zip(*apts)
+            ax_map.scatter(
+                axs, ays, s=56, c="#10B981", marker="D", alpha=0.92,
+                edgecolor=NAVY, linewidth=0.9,
+                label=f"Новые акты авг–дек 2026 (n = {len(added_pts)})", zorder=7,
+            )
+
+    # Пилоты — крупные звёзды с аккуратными выносками (все строго внутри рамки)
     pilot_offsets = {
-        "490": (-16000, -14000, "490: Дом Челищева\n(центр, 7 352 м²)"),
-        "1574": (-28000, 6500, "1574: Особняк Мессонье\n(В.О., 431 м²)"),
-        "2110": (12000, 4500, "2110: Дача Фаберже\n(Песочный, 2 143 м²)"),
-        "2200": (13000, 12500, "2200: Детский сад\n(Выборгский р-н, 654 м²)"),
+        "490": (-16000, -14500, "490: Дом Челищева\n(центр, 7 352 м²)"),
+        "1574": (-31000, 6200, "1574: Особняк Мессонье\n(В.О., 431 м²)"),
+        "2110": (7000, 5000, "2110: Дача Фаберже\n(Песочный, 2 143 м²)"),
+        "2200": (9000, 4000, "2200: Детский сад\n(Выборгский р-н,\n654 м²)"),
     }
     pilot_pts = [r for r in items if r["is_pilot"] == "да"]
     for i, r in enumerate(pilot_pts):
         px, py = lonlat_to_merc(float(r["lon"]), float(r["lat"]))
-        ax_map.scatter([px], [py], s=190, c="#FED141", marker="*", edgecolor=NAVY, linewidth=0.9,
+        ax_map.scatter([px], [py], s=195, c="#FED141", marker="*", edgecolor=NAVY, linewidth=0.9,
                        label="Пилотные объекты НИР 3 (n = 4)" if i == 0 else None, zorder=10)
         dx, dy, txt = pilot_offsets[r["kgiop_id"]]
         ax_map.annotate(
             txt, xy=(px, py), xytext=(px + dx, py + dy),
-            fontsize=7.3, fontweight="bold", color=NAVY,
-            bbox=dict(boxstyle="round,pad=0.26", facecolor="white", edgecolor=NAVY, lw=0.7, alpha=0.95),
+            fontsize=7.1, fontweight="bold", color=NAVY,
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor=NAVY, lw=0.7, alpha=0.95),
             arrowprops=dict(arrowstyle="-", color=NAVY, lw=0.8, shrinkA=0, shrinkB=4),
             zorder=11,
         )
@@ -217,42 +245,70 @@ def make_fig01() -> Path:
     ax_map.set_yticks([])
     for sp in ax_map.spines.values():
         sp.set_edgecolor("#94A3B8")
-    ax_map.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#CBD5E1", framealpha=0.96, fontsize=7.6)
+    ax_map.legend(
+        loc="lower left", bbox_to_anchor=(0.015, 0.115),
+        frameon=True, facecolor="white", edgecolor="#CBD5E1", framealpha=0.96, fontsize=7.2,
+    )
     add_scale_bar(ax_map, xmin, xmax, ymin, ymax, 10, loc="lower left")
     add_north_arrow(ax_map, xmin, xmax, ymin, ymax)
 
-    # Правая панель: распределение по топ-10 районам СПб (стек по зонам)
+    # Правая панель: распределение по топ-10 районам СПб (стек по зонам + дельта к НИР 2)
     top = dist_rows[:10][::-1]
     labels = [r["Район СПб"] for r in top]
     hist = np.array([int(r["Истор. центр"]) for r in top])
     mid = np.array([int(r["Срединный пояс"]) for r in top])
     per = np.array([int(r["Пригород"]) for r in top])
+    deltas = [int(r["Дельта"]) for r in top] if use_2026 else [0] * len(top)
     y = np.arange(len(labels))
 
     ax_bar.barh(y, hist, color=CORAL, label="Истор. центр", height=0.68)
     ax_bar.barh(y, mid, left=hist, color=AMBER, label="Срединный пояс", height=0.68)
     ax_bar.barh(y, per, left=hist + mid, color=BLUE, label="Пригород", height=0.68)
     totals = hist + mid + per
-    for yi, tot in zip(y, totals):
-        ax_bar.text(tot + 0.7, yi, f"{tot} ({tot * 100 / 156:.1f}%)", va="center", fontsize=8.0, color=NAVY)
+    for yi, tot, dlt in zip(y, totals, deltas):
+        d_txt = f", {dlt:+d}" if (use_2026 and dlt != 0) else ""
+        ax_bar.text(tot + 0.65, yi, f"{tot} ({tot * 100 / n_total:.1f}%{d_txt})", va="center", fontsize=7.7, color=NAVY)
     ax_bar.set_yticks(y)
-    ax_bar.set_yticklabels(labels, fontsize=8.6)
-    ax_bar.set_xlim(0, max(totals) * 1.32)
+    ax_bar.set_yticklabels(labels, fontsize=8.5)
+    ax_bar.set_xlim(0, max(totals) * 1.40)
     ax_bar.set_xlabel("Число ОКН в неудовлетворительном состоянии, ед.")
     ax_bar.grid(axis="x", color=GRID_GRAY, linestyle="--", linewidth=0.6)
     ax_bar.set_axisbelow(True)
     ax_bar.spines["top"].set_visible(False)
     ax_bar.spines["right"].set_visible(False)
-    ax_bar.set_title("Распределение по районам (топ-10 из 156)", fontsize=10, fontweight="bold", pad=8, color=NAVY)
-    ax_bar.text(0.98, 0.04, "Вне пешей зоны метро\n(> 3 км): 111 из 156 (71,2%)",
-                transform=ax_bar.transAxes, ha="right", va="bottom", fontsize=7.8,
-                bbox=dict(boxstyle="round,pad=0.3", facecolor="#F8FAFC", edgecolor="#CBD5E1"))
+    ax_bar.set_title(
+        f"Топ-10 районов (n = {n_total}" + (", Δ к НИР 2)" if use_2026 else ")"),
+        fontsize=10, fontweight="bold", pad=8, color=NAVY,
+    )
+    ax_bar.text(
+        0.98, 0.04,
+        f"Вне пешей зоны метро\n(> 3 км): {metro_far} из {n_total} ({metro_far * 100 / n_total:.1f}%)".replace(".", ","),
+        transform=ax_bar.transAxes, ha="right", va="bottom", fontsize=7.7,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="#F8FAFC", edgecolor="#CBD5E1"),
+    )
 
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.135)
-    fig.suptitle("Пространственное распределение 156 ОКН СПб в неудовлетворительном состоянии и 4 пилотных объектов",
-                 fontsize=12.5, fontweight="bold", color=NAVY, y=0.96)
-    fig.text(0.02, 0.02, "Источники: реестровая выгрузка КГИОП/ЕГРОКН (dataset.xlsx, лист «Неуды», n = 156); подложка © Esri World Light Gray Base / OpenStreetMap contributors;\nпроекция EPSG:3857 (масштабная линейка рассчитана с поправкой cos 59,94°).",
-             fontsize=7.1, color=SLATE)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.865, bottom=0.135)
+    if use_2026:
+        fig.suptitle(
+            "Пространственное распределение ОКН СПб в неудовлетворительном состоянии: НИР 2 (n = 156) → декабрь 2026 (n = 173)",
+            fontsize=11.9, fontweight="bold", color=NAVY, y=0.955,
+        )
+        fig.text(
+            0.02, 0.02,
+            "Преемственность срезов: 155 общих объектов (99,4%), +18 новых актов авг–дек 2026 (вкл. 8 корпусов Апраксина двора и Мариинского рынка), −1 переведён в удовл. (1741 Особняк Бремме).\n"
+            "Источники: КГИОП/ЕГРОКН (dataset.xlsx + ОКН_неуд.xlsx от 23.12.2026); подложка © Esri World Light Gray Base / OSM; проекция EPSG:3857 (масштаб с поправкой cos 59,94°).",
+            fontsize=7.0, color=SLATE,
+        )
+    else:
+        fig.suptitle(
+            "Пространственное распределение 156 ОКН СПб в неудовлетворительном состоянии и 4 пилотных объектов",
+            fontsize=12.5, fontweight="bold", color=NAVY, y=0.96,
+        )
+        fig.text(
+            0.02, 0.02,
+            "Источники: реестровая выгрузка КГИОП/ЕГРОКН (dataset.xlsx, лист «Неуды», n = 156); подложка © Esri World Light Gray Base / OpenStreetMap contributors;\nпроекция EPSG:3857 (масштабная линейка рассчитана с поправкой cos 59,94°).",
+            fontsize=7.1, color=SLATE,
+        )
 
     out = FIG_DIR / "fig01_spb_okn_spatial_map.png"
     fig.savefig(out, dpi=300)
@@ -633,8 +689,12 @@ def make_fig05() -> Path:
 # ---------------------------------------------------------------------------
 # FIG 6: Кросс-валидация с неагентной библиотекой Urbanomy и СЭЭ
 # ---------------------------------------------------------------------------
-def make_fig06() -> Path:
-    ur = json.loads((RESULTS / "nir3_urbanomy_summary.json").read_text(encoding="utf-8"))
+def make_fig06() -> Path | None:
+    ur_path = RESULTS / "nir3_urbanomy_summary.json"
+    if not ur_path.exists():
+        print("SKIP: fig06 (нет results/nir3_urbanomy_summary.json)", flush=True)
+        return None
+    ur = json.loads(ur_path.read_text(encoding="utf-8"))
     recs = ur["pilots_comparison"]
     ser = ur["ser_4_pilots"]
 
@@ -652,9 +712,9 @@ def make_fig06() -> Path:
 
     x = np.arange(len(recs))
     w = 0.26
-    ax1.bar(x - w, demo_u, width=w, color="#94A3B8", label="Urbanomy (типовые демо-бенчмарки СПб)", zorder=3)
-    ax1.bar(x, okn_ur_u, width=w, color=CORAL, label="Urbanomy (реальные сметы ОКН, без льгот)", zorder=3)
-    ax1.bar(x + w, nir3_tv_u, width=w, color=TEAL, label="НИР 3 (кредит ПП № 175 + TV на 15 г.)", zorder=3)
+    ax1.bar(x - w, demo_u, width=w, color="#94A3B8", label="Urbanomy (типовые демо-бенчмарки СПб, unlevered)", zorder=3)
+    ax1.bar(x, okn_ur_u, width=w, color=CORAL, label="Urbanomy (реальные сметы ОКН, без льгот, unlevered)", zorder=3)
+    ax1.bar(x + w, nir3_tv_u, width=w, color=TEAL, label="НИР 3 v2.2 (кредит + налоги + TV 15 г., levered)", zorder=3)
     ax1.axhline(0, color=NAVY, lw=0.9)
 
     for xi, dv, ov, nv in zip(x, demo_u, okn_ur_u, nir3_tv_u):
@@ -664,7 +724,7 @@ def make_fig06() -> Path:
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=8.3)
-    ax1.set_ylim(min(okn_ur_u) * 1.18, max(demo_u) * 1.38)
+    ax1.set_ylim(min(min(okn_ur_u), min(nir3_tv_u)) * 1.22, max(demo_u) * 1.38)
     ax1.set_ylabel("Удельный NPV, тыс. руб./м² общей площади")
     ax1.grid(axis="y", color=GRID_GRAY, ls="--", lw=0.6)
     ax1.set_axisbelow(True)
@@ -674,11 +734,11 @@ def make_fig06() -> Path:
         handles=ax1.get_legend_handles_labels()[0],
         labels=ax1.get_legend_handles_labels()[1],
         loc="upper center", bbox_to_anchor=(0.33, 0.915), ncol=1,
-        frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.5,
+        frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=7.3,
     )
-    ax1.set_title("Сравнение NPV: демо-бенчмарки Urbanomy vs ОКН-модель", fontsize=10.0, fontweight="bold", color=NAVY, pad=8)
+    ax1.set_title("Сравнение NPV: демо vs ОКН-модель (базы unlevered/levered)", fontsize=9.5, fontweight="bold", color=NAVY, pad=8)
 
-    # Правая панель: рабочие места по SEREstimator (Urbanomy)
+    # Правая панель: рабочие места по SEREstimator (Urbanomy, офисная норма 18 м²/чел.)
     jmap = ser["jobs_by_pilot"]
     j_names = ["490: Челищева\n(7 352 м², BUSINESS)", "2110: Фаберже\n(2 143 м², BUSINESS)", "2200: Детский сад\n(654 м², BUSINESS)", "1574: Мессонье\n(431 м², BUSINESS)"]
     j_ids = ["490", "2110", "2200", "1574"]
@@ -691,21 +751,21 @@ def make_fig06() -> Path:
     ax2.set_yticks(y)
     ax2.set_yticklabels(j_names, fontsize=8.0)
     ax2.set_xlim(0, max(j_vals) * 1.32)
-    ax2.set_xlabel("Оценка постоянных рабочих мест, чел.")
+    ax2.set_xlabel("Оценка постоянных рабочих мест, чел. (верхняя граница)")
     ax2.grid(axis="x", color=GRID_GRAY, ls="--", lw=0.6)
     ax2.set_axisbelow(True)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
-    ax2.set_title(f"Оценка рабочих мест (итого: {int(ser['estimated_permanent_jobs'])} чел.)", fontsize=10.0, fontweight="bold", color=NAVY, pad=8)
+    ax2.set_title(f"Оценка мест (18 м²/чел., итого {int(ser['estimated_permanent_jobs'])})", fontsize=9.6, fontweight="bold", color=NAVY, pad=8)
     ax2.text(0.98, 0.05, f"Суммарные вложения\n(4 пилота): {ser['total_investment_need_mln']:,.0f} млн ₽\nОбщая площадь: {ser['total_built_area_sqm']:,.0f} м²".replace(",", " "),
              transform=ax2.transAxes, ha="right", va="bottom", fontsize=7.6,
              bbox=dict(boxstyle="round,pad=0.3", facecolor="#F8FAFC", edgecolor="#CBD5E1"))
 
     fig.subplots_adjust(left=0.075, right=0.975, top=0.77, bottom=0.17)
-    fig.suptitle("Кросс-валидация алгоритма НИР 3 с библиотекой Urbanomy (ИДУ ИТМО) и социально-экономический эффект",
+    fig.suptitle("Кросс-валидация алгоритма НИР 3 v2.2 с библиотекой Urbanomy (ИДУ ИТМО)",
                  fontsize=11.8, fontweight="bold", color=NAVY, y=0.96)
-    fig.text(0.025, 0.02, "Источник: неагентные модули Urbanomy (InvestmentAttractivenessAnalyzer, SEREstimator; scripts/run_urbanomy_nir3.py), данные Петростата 2025 г.\nБез потолка риска 1,60; двухступенчатый кредит ПП № 175 (5 лет льготы → 18%), индексация 4%/год, налог на прибыль 25% и льготы ЗСПб № 81-11.",
-             fontsize=7.2, color=SLATE)
+    fig.text(0.025, 0.02, "Источник: неагентные модули Urbanomy (InvestmentAttractivenessAnalyzer, SEREstimator; scripts/run_urbanomy_nir3.py), данные Петростата 2025 г.\nНИР 3 v2.2: физич. k_risk, проценты на стройку, перенос убытков (ст. 283 НК), порог 500 м² (ЗСПб № 684-96), ставка диск. 20%, индексация 4%/год.",
+             fontsize=7.1, color=SLATE)
 
     out = FIG_DIR / "fig06_urbanomy_crosscheck_ser.png"
     fig.savefig(out, dpi=300)
@@ -718,7 +778,8 @@ def main() -> None:
     makers = [make_fig01, make_fig02, make_fig03, make_fig04, make_fig05, make_fig06]
     for fn in makers:
         out = fn()
-        print(f"OK: {out.relative_to(ROOT)} ({out.stat().st_size // 1024} КБ)", flush=True)
+        if out is not None:
+            print(f"OK: {out.relative_to(ROOT)} ({out.stat().st_size // 1024} КБ)", flush=True)
 
 
 if __name__ == "__main__":

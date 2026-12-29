@@ -251,25 +251,44 @@ def resolve_exit_cap_rate_pct(scenario: dict, rules: dict) -> float:
     return float(by_sc.get(scenario["id"], 11.5))
 
 
-def uncapped_risk_coefficient(flags: dict, coeff: dict) -> float:
-    """Полное произведение подтверждённых множителей риска без искусственного потолка 1,60."""
+def uncapped_risk_coefficient(flags: dict, coeff: dict, physical_only: bool = True) -> float:
+    """Произведение множителей риска без искусственного потолка 1,60.
+
+    При `physical_only=True` (по умолчанию в НИР 3 v2.2 для CAPEX) учитываются
+    только физико-строительные множители (`survey`, `emergency_structures`),
+    чтобы не дублировать правовые/процедурные штрафы (`overdue`, `litigation`),
+    которые уже учтены в баллах группы G2.
+    """
     risk = coeff["risk"]
     value = float(risk["survey"][flags.get("survey", "visual_accessible")])
     if flags.get("emergency_structures"):
         value *= float(risk["emergency_structures"])
-    if flags.get("overdue"):
-        value *= float(risk["overdue"])
-    if flags.get("litigation"):
-        value *= float(risk["litigation"])
+    if not physical_only:
+        if flags.get("overdue"):
+            value *= float(risk["overdue"])
+        if flags.get("litigation"):
+            value *= float(risk["litigation"])
     return value
 
 
-def property_tax_holiday_years(obj: dict, restoration_mln: float, rules: dict) -> tuple[bool, int]:
-    """Возвращает (полное федеральное освобождение, число лет региональной льготы ЗСПб № 81-11)."""
+def property_tax_holiday_years(
+    obj: dict,
+    restoration_mln: float,
+    rules: dict,
+    work_years: int | None = None,
+) -> tuple[bool, int]:
+    """Возвращает (полное федеральное освобождение, число лет региональной льготы ЗСПб № 81-11).
+
+    По подп. 24 п. 1 ст. 11-1 ЗСПб от 14.07.1995 № 81-11 региональная льгота
+    действует только при завершении вложений не более чем за 3 календарных года подряд.
+    """
     tax_cfg = rules.get("taxes_spb_2026", {})
     category = obj.get("indicators", {}).get("5.2", "")
     if category == "federal" and tax_cfg.get("federal_okn_property_tax_exempt", True):
         return True, 0
+    max_win = int(tax_cfg.get("regional_okn_spb_81_11_max_investment_years", 3))
+    if work_years is not None and work_years > max_win:
+        return False, 0
     for band in tax_cfg.get("regional_okn_spb_81_11_exemptions", []):
         if restoration_mln >= float(band["min_restoration_mln_rub"]):
             return False, int(band["exempt_years"])
@@ -392,11 +411,13 @@ def compute_cashflow(
         rules,
     )
     k_prot = finance.protection_coefficient(obj["indicators"]["5.1"], coeff)
-    # НИР 3: без искусственного потолка 1,60 — либо полное произведение, если cap отключён
-    if rules.get("risk_policy", {}).get("risk_cap_enabled", False):
+    # НИР 3 v2.2: без потолка 1,60; для CAPEX по умолчанию только физические флаги
+    risk_policy = rules.get("risk_policy", {})
+    physical_only = bool(risk_policy.get("capex_physical_only", True))
+    if risk_policy.get("risk_cap_enabled", False):
         k_risk = finance.risk_coefficient(obj.get("risk_flags", {}), coeff)
     else:
-        k_risk = uncapped_risk_coefficient(obj.get("risk_flags", {}), coeff)
+        k_risk = uncapped_risk_coefficient(obj.get("risk_flags", {}), coeff, physical_only=physical_only)
     restoration_mln = base_cost * k_wear * k_prot * k_risk * area / 1000.0
 
     if lot_acquisition_override_thousand_rub is not None:
@@ -457,17 +478,28 @@ def compute_cashflow(
     base_noi_mln = base_rev_mln - base_opex_mln - annual_land_rent_mln
 
     bld_cad_mln = float(obj.get("cadastral_value_building_rub", 0.0)) / 1e6
-    prop_tax_rate = float(tax_cfg.get("property_tax_spb_cadastral_pct", 0.0)) / 100.0
-    annual_prop_tax_base = bld_cad_mln * prop_tax_rate
-    fed_exempt, reg_holiday_yrs = property_tax_holiday_years(obj, restoration_mln, rules)
+    prop_tax_rate = float(tax_cfg.get("property_tax_spb_cadastral_pct", 2.0)) / 100.0
+    prop_tax_residual_rate = float(tax_cfg.get("property_tax_spb_residual_pct", 2.2)) / 100.0
+    cad_area_threshold = float(tax_cfg.get("property_tax_cadastral_area_threshold_sqm", 500.0))
+    use_cadastral_prop_tax = area > cad_area_threshold
+    annual_prop_tax_base = (
+        bld_cad_mln * prop_tax_rate
+        if use_cadastral_prop_tax
+        else restoration_mln * prop_tax_residual_rate
+    )
     profit_tax_rate = float(tax_cfg.get("corporate_profit_tax_pct", 0.0)) / 100.0
+    loss_cap_share = float(tax_cfg.get("loss_carryforward_cap_pct", 50.0)) / 100.0
     depr_years = float(tax_cfg.get("depreciation_years", 30))
     annual_depr_mln = restoration_mln / depr_years if depr_years > 0 else 0.0
 
     exit_cap_pct = resolve_exit_cap_rate_pct(scenario, rules)
     horizon = int(fin_def["horizon_years"])
     work_months = work_months_for_area(area, rules)
-    work_years = max(2, round(work_months / 12))
+    # НИР 3 v2.2: округление вверх (30 мес. → 3 года, а не банковское round(2.5)=2)
+    work_years = max(2, math.ceil(work_months / 12))
+    fed_exempt, reg_holiday_yrs = property_tax_holiday_years(
+        obj, restoration_mln, rules, work_years=work_years
+    )
     discount_pct = (
         float(discount_rate_pct_override)
         if discount_rate_pct_override is not None
@@ -475,7 +507,13 @@ def compute_cashflow(
     )
     discount = discount_pct / 100.0
     repay_years = max(1, horizon - work_years)
-    grace_years_applied = min(grace_years_cfg, repay_years) if (use_preferential_loan and elig["eligible"]) else 0
+    # По п. 4 Правил № 24-67441-01986-Р льготный период 5 лет (1 827 дней) идёт с даты выдачи кредита
+    # (включая период стройки), поэтому на эксплуатацию остаётся max(0, grace_years_cfg - work_years)
+    grace_years_applied = (
+        min(max(0, grace_years_cfg - work_years), repay_years)
+        if (use_preferential_loan and elig["eligible"])
+        else 0
+    )
 
     debt_sched = build_two_stage_debt_schedule(
         loan_amount_mln,
@@ -494,17 +532,37 @@ def compute_cashflow(
     dscr_values: list[float] = []
     cf_series: list[float] = [0.0]
     last_noi_after_prop_tax = 0.0
+    loss_cf_lev = 0.0
+    loss_cf_unlev = 0.0
 
     for year in range(1, horizon + 1):
         idx_factor = (1.0 + infl) ** (year - 1)
-        prop_tax_t = 0.0 if fed_exempt else annual_prop_tax_base
+        if fed_exempt:
+            prop_tax_t = 0.0
+        elif use_cadastral_prop_tax:
+            prop_tax_t = bld_cad_mln * prop_tax_rate
+        elif year <= work_years:
+            prop_tax_t = 0.0
+        else:
+            op_idx_tmp = year - work_years
+            residual_val = restoration_mln * max(0.0, 1.0 - (op_idx_tmp - 0.5) / depr_years)
+            prop_tax_t = residual_val * prop_tax_residual_rate
 
         if year <= work_years:
             equity_out = equity_mln / work_years
             total_out = total_investment_mln / work_years
-            # В период реставрации до ввода в ОС налог на имущество берётся по базовой ставке (или 0 для фед. ОКН)
-            cf = -equity_out - annual_land_rent_mln - prop_tax_t
+            # Проценты во время стройки на средневыбранный остаток долга
+            drawn_avg = loan_amount_mln * (year - 0.5) / work_years
+            build_rate_pct = (
+                loan_rate_pct
+                if (use_preferential_loan and elig["eligible"] and year <= grace_years_cfg)
+                else mkt_rate_pct
+            )
+            interest_build = drawn_avg * (build_rate_pct / 100.0)
+            cf = -equity_out - annual_land_rent_mln - prop_tax_t - interest_build
             unlev_cf = -total_out - annual_land_rent_mln - prop_tax_t
+            loss_cf_lev += annual_land_rent_mln + prop_tax_t + interest_build
+            loss_cf_unlev += annual_land_rent_mln + prop_tax_t
         else:
             op_idx = year - work_years  # 1, 2, ...
             if not fed_exempt and op_idx <= reg_holiday_yrs:
@@ -517,11 +575,23 @@ def compute_cashflow(
             last_noi_after_prop_tax = noi_after_prop_t
 
             pay_t, interest_t = debt_sched[op_idx - 1]
-            taxable_lev = max(noi_after_prop_t - interest_t - annual_depr_mln, 0.0)
-            profit_tax_t = taxable_lev * profit_tax_rate
+            raw_taxable_lev = noi_after_prop_t - interest_t - annual_depr_mln
+            if raw_taxable_lev < 0:
+                loss_cf_lev += -raw_taxable_lev
+                profit_tax_t = 0.0
+            else:
+                deduct_lev = min(loss_cf_lev, raw_taxable_lev * loss_cap_share)
+                loss_cf_lev -= deduct_lev
+                profit_tax_t = (raw_taxable_lev - deduct_lev) * profit_tax_rate
 
-            taxable_unlev = max(noi_after_prop_t - annual_depr_mln, 0.0)
-            profit_tax_unlev = taxable_unlev * profit_tax_rate
+            raw_taxable_unlev = noi_after_prop_t - annual_depr_mln
+            if raw_taxable_unlev < 0:
+                loss_cf_unlev += -raw_taxable_unlev
+                profit_tax_unlev = 0.0
+            else:
+                deduct_unlev = min(loss_cf_unlev, raw_taxable_unlev * loss_cap_share)
+                loss_cf_unlev -= deduct_unlev
+                profit_tax_unlev = (raw_taxable_unlev - deduct_unlev) * profit_tax_rate
 
             if pay_t > 0:
                 dscr_values.append(noi_after_prop_t / pay_t)
@@ -915,7 +985,7 @@ def run_sensitivity_analysis(
     for obj in pilots:
         sc = target_sc.get(obj["kgiop_id"], scenarios[0])
         for cost_label, base_cost in sens_costs.items():
-            for disc in (14.0, 16.0, 18.0):
+            for disc in (16.0, 20.0, 24.0):
                 for share in (0.50, 0.70, 0.80):
                     cf = compute_cashflow(
                         obj,
@@ -957,6 +1027,14 @@ def criteria_threshold_experiment(obj: dict, scenario: dict, rules: dict | None 
         clone = copy.deepcopy(obj)
         clone["criteria_confirmed"] = c
         clone["has_critical_criteria"] = is_crit
+        # Согласованность физических флагов аварийности с числом критериев
+        if c < 3 and not is_crit:
+            clone.setdefault("risk_flags", {})["emergency_structures"] = False
+        elif is_crit:
+            clone.setdefault("risk_flags", {})["emergency_structures"] = True
+        eval_res = evaluate_object_for_scenario(
+            clone, scenario, rules=rules, use_preferential_loan=True, in_interagency_list=in_list
+        )
         cf_pref = compute_cashflow(
             clone, rules, scenario, use_preferential_loan=True, in_interagency_list=in_list
         )
@@ -971,6 +1049,7 @@ def criteria_threshold_experiment(obj: dict, scenario: dict, rules: dict | None 
                 "has_critical": is_crit,
                 "in_interagency_list": in_list,
                 "eligible": elig["eligible"],
+                "score_100": eval_res["score_100"],
                 "rate_with_program_pct": cf_pref.loan_rate_pct,
                 "restoration_capex_mln": cf_pref.restoration_capex_mln,
                 "npv_with_program_mln": cf_pref.net_present_value_mln,

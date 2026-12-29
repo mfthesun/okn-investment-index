@@ -166,24 +166,37 @@ class Nir3Test(unittest.TestCase):
         from src import finance
 
         coeff = finance.load_coefficients()
-        # Потолок 1,60 снят в НИР 3: 2110 и 2200 имеют полное произведение > 1,60
-        kr_2110 = nir3.uncapped_risk_coefficient(self.pilots[2]["risk_flags"], coeff)
-        kr_2200 = nir3.uncapped_risk_coefficient(self.pilots[3]["risk_flags"], coeff)
-        self.assertGreater(kr_2110, 1.8)
-        self.assertGreater(kr_2200, 2.0)
+        # Потолок 1,60 снят в НИР 3 v2.2: для CAPEX используются только физические флаги (без двойного счёта правовых),
+        # а полное произведение всех флагов доступно при physical_only=False
+        kr_2110_full = nir3.uncapped_risk_coefficient(self.pilots[2]["risk_flags"], coeff, physical_only=False)
+        kr_2200_full = nir3.uncapped_risk_coefficient(self.pilots[3]["risk_flags"], coeff, physical_only=False)
+        self.assertGreater(kr_2110_full, 1.8)
+        self.assertGreater(kr_2200_full, 2.0)
+        kr_2110_phys = nir3.uncapped_risk_coefficient(self.pilots[2]["risk_flags"], coeff, physical_only=True)
+        self.assertLess(kr_2110_phys, kr_2110_full)
 
         # Двухступенчатый кредит: 5 лет по 6%, далее пересчёт на остаток по 18%
         sched = nir3.build_two_stage_debt_schedule(100.0, 10, 6.0, 18.0, 5)
         self.assertEqual(len(sched), 10)
         self.assertGreater(sched[5][0], sched[4][0])  # скачок аннуитета на 6-й год
 
-        # Налоговые льготы: 2110 федеральный (0%), 490 региональный >= 1 млрд (5 лет)
-        fed_ex, fed_yrs = nir3.property_tax_holiday_years(self.pilots[2], 994.0, self.rules)
+        # Налоговые льготы: 2110 федеральный (0%), 490 региональный >= 1 млрд:
+        # 5 лет только при вложениях <= 3 лет, при 5-летней стройке -> 0 лет (ЗСПб № 81-11)
+        fed_ex, fed_yrs = nir3.property_tax_holiday_years(self.pilots[2], 994.0, self.rules, work_years=4)
         self.assertTrue(fed_ex)
         self.assertEqual(fed_yrs, 0)
-        reg_ex, reg_yrs = nir3.property_tax_holiday_years(self.pilots[0], 2700.0, self.rules)
-        self.assertFalse(reg_ex)
-        self.assertEqual(reg_yrs, 5)
+        reg_ex3, reg_yrs3 = nir3.property_tax_holiday_years(self.pilots[0], 2700.0, self.rules, work_years=3)
+        self.assertFalse(reg_ex3)
+        self.assertEqual(reg_yrs3, 5)
+        reg_ex5, reg_yrs5 = nir3.property_tax_holiday_years(self.pilots[0], 2700.0, self.rules, work_years=5)
+        self.assertFalse(reg_ex5)
+        self.assertEqual(reg_yrs5, 0)
+
+        # work_years для 1574 (30 мес.) -> округление вверх до 3 лет, на эксплуатацию остаётся 2 года льготы
+        hotel = next(sc for sc in self.scenarios if sc["id"] == "boutique_hotel")
+        cf_1574 = nir3.compute_cashflow(self.pilots[1], self.rules, hotel, use_preferential_loan=True)
+        self.assertEqual(cf_1574.work_years, 3)
+        self.assertEqual(cf_1574.grace_years_applied, 2)
 
         # У всех 4 пилотов (включая 2110 -> Левашово ж/д) есть реальный маршрут OSM
         walk = nir3.load_walkability()
@@ -191,6 +204,84 @@ class Nir3Test(unittest.TestCase):
             rapid = walk["objects"][oid]["nearest_rapid_transit"]
             self.assertIsNotNone(rapid)
             self.assertGreater(len(rapid.get("route_coords", [])), 5)
+
+    def test_portfolio_evolution_continuity_and_payload(self):
+        from pathlib import Path
+
+        import app as okn_app
+
+        evo_path = Path(__file__).resolve().parents[1] / "data/reference/spb_portfolio_evolution.json"
+        self.assertTrue(evo_path.exists())
+        evo = json.loads(evo_path.read_text(encoding="utf-8"))
+        kc = evo["kgiop_continuity"]
+        self.assertEqual(kc["nir2_total"], 156)
+        self.assertEqual(kc["nir3_2026_total"], 173)
+        self.assertEqual(kc["common_count"] + kc["removed_count"], kc["nir2_total"])
+        self.assertEqual(kc["common_count"] + kc["added_count"], kc["nir3_2026_total"])
+        self.assertEqual(evo["domrf_nir3_2026"]["total"], 198)
+        self.assertEqual(evo["kgiop_nir3_2026"]["new_template_columns_audit"]["checked"], 54)
+        self.assertEqual(evo["kgiop_nir3_2026"]["new_template_columns_audit"]["completely_empty"], 54)
+        self.assertEqual(evo["domrf_nir3_2026"]["fields_completeness"]["Макс. срок разработки ПД (блок Инвестор)"]["filled"], 96)
+        self.assertEqual(set(evo["pilots_market_2026"].keys()), {"490", "1574", "2110", "2200"})
+        # Гарантируем отсутствие ПДн в отслеживаемом JSON
+        blob = evo_path.read_text(encoding="utf-8").lower()
+        for forbidden in ("инн", "телефон", "email"):
+            self.assertNotIn(forbidden, blob)
+
+        payload = okn_app.build_nir3_payload()
+        self.assertIsNotNone(payload["portfolio_evolution"])
+        self.assertEqual(payload["portfolio_evolution"]["kgiop_continuity"]["common_count"], 155)
+
+    def test_district_classification_key_landmarks(self):
+        from scripts import analyze_spb_portfolio as asp
+
+        # Проверяем точный point-in-polygon по 18 полигонам районов СПб (data/reference/spb_districts_osm.json)
+        cases = [
+            ("Апраксин двор, к. 57", "Садовая улица, дом 28-30, корпус 57", 59.929524, 30.325031, "Центральный"),
+            ("Мариинский рынок", "Садовая улица, дом 28-30, корпус 3", 59.929885, 30.332343, "Центральный"),
+            ("Конюшенное ведомство", "Конюшенная пл., 1", 59.941483, 30.326162, "Центральный"),
+            ("Кресты (корпус)", "Арсенальная наб., 7, лит. К", 59.953056, 30.364171, "Калининский"),
+            ("Чугунолитейный цех", "Большой Сампсониевский пр., 30", 59.966363, 30.341883, "Выборгский"),
+            ("Дом Челищева (490)", "Вознесенский пр., 36, лит. А", 59.924669, 30.308716, "Адмиралтейский"),
+            ("Особняк Мессонье (1574)", "Кожевенная линия, 38", 59.924124, 30.243003, "Василеостровский"),
+            ("Дача Фаберже (2110)", "Песочное шоссе, 14", 60.115098, 30.231995, "Выборгский"),
+            ("Детский сад (2200)", "Лесной пр., 37", 59.979067, 30.345951, "Выборгский"),
+            ("Форт в Финском заливе (3506)", "г. Кронштадт, Финский залив, южный фарватер", 59.981, 29.740, "Кронштадтский"),
+        ]
+        for label, addr, lat, lon, expected in cases:
+            got = asp.infer_district(addr, lat, lon, label)
+            self.assertEqual(got, expected, f"{label}: ожидали {expected}, получили {got}")
+
+    def test_github_pages_bundle_integrity_and_no_pii(self):
+        from pathlib import Path
+
+        from scripts import build_pages
+
+        root = Path(__file__).resolve().parents[1]
+        docs = root / "docs"
+        for rel in (
+            "index.html",
+            "pages.css",
+            "pages.js",
+            "data/nir3_site_data.js",
+            "photo-sources.md",
+            ".nojekyll",
+            "assets/fonts/golos-text-cyrillic.woff2",
+            "assets/fonts/golos-text-latin.woff2",
+            "assets/vendor/leaflet.js",
+            "assets/vendor/leaflet.css",
+            "assets/photos/490.webp",
+            "assets/photos/1574.webp",
+            "assets/photos/2110.webp",
+            "assets/photos/2200.webp",
+        ):
+            p = docs / rel
+            self.assertTrue(p.exists(), f"Отсутствует файл GitHub Pages: docs/{rel}")
+            if rel != ".nojekyll":
+                self.assertGreater(p.stat().st_size, 100, f"Пустой файл: docs/{rel}")
+
+        ok, errs = build_pages.check_bundle_text((docs / "data/nir3_site_data.js").read_text(encoding="utf-8"))
+        self.assertTrue(ok, f"Проверка бандла Pages не пройдена: {errs}")
 
 
 if __name__ == "__main__":
